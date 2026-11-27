@@ -388,6 +388,9 @@ export function App({ api }: { api: Api }) {
       }
       const plans = plan(week, r.entries, r.base);
       setData({ week, entries: r.entries, plans, catalog, aliases: r.aliases ?? {}, holidays: r.holidays ?? [], meetings: r.meetings ?? [], lastNotes: r.last_notes ?? {}, hourStep: r.hour_step ?? 0.5 });
+      logStep(`SPP lines (timesheet ${week.timesheetId}): ${[...week.lines].sort((a, b) => a.row - b.row)
+        .map((l) => `r${l.row} ${l.task} [${l.taskId}] ${Object.values(l.cells).map((c) => fmt(c.hours)).join("+") || "-"}`)
+        .join("; ") || "none"}.`);
       setStatus(week.message ?? "");
       setErrors([...week.errors, ...warnings]);
     } catch (e) {

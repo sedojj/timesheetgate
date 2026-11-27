@@ -983,3 +983,12 @@ test("the save's account from the SPP page goes into the Sync log", async () => 
   await click(btn(root, "Sync"));
   expect(calls(api, "append_log").flatMap((m: any) => m.lines).join("\n")).toContain('Row 5 (new): a / b / c; c5=1 note="n".');
 });
+
+test("each load logs the SPP lines the panel read (row, task id, task, hours)", async () => {
+  const w = week(2);
+  w.lines.push({ ...line(C, {}, 3), taskId: "0" });
+  const api = fakeApi(w, [entry(2)]);
+  await mount(api);
+  const saved = calls(api, "append_log").flatMap((m: any) => m.lines).join("\n");
+  expect(saved).toContain(`SPP lines (timesheet 7): r1 ${T} [1] 2; r3 ${C} [0] -`);
+});
