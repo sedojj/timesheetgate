@@ -172,6 +172,12 @@ export async function handle(dir: Dir, msg: any): Promise<any> {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(msg.week_start)) return { ok: false, error: `bad week start: ${msg.week_start}` };
         await writeJson(dir, `calendar/${msg.week_start}.json`, msg.calendar);
         return { ok: true };
+      case "append_log": {
+        // The panel's Sync steps (see "Show Sync log"); the last 500 lines, for explaining a run.
+        const old = (await dir.read("sync-log.txt"))?.text.split("\n").filter(Boolean) ?? [];
+        await dir.write("sync-log.txt", [...old, ...msg.lines].slice(-500).join("\n") + "\n");
+        return { ok: true };
+      }
       case "save_projects":
         await writeJson(dir, "projects.json", msg.catalog);
         return { ok: true };

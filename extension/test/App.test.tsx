@@ -500,7 +500,8 @@ describe("data folder", () => {
     const answer = api.host.getMockImplementation();
     api.lost = 0; // how many host calls still find no access
     api.host.mockImplementation(async (m: any) =>
-      api.lost > 0 ? (api.lost--, { ok: false, needs_click: true, error: "Click in the panel to load your timesheet file." }) : answer(m));
+      api.lost > 0 && m.cmd !== "append_log" // the Sync log may fail silently; count the real writes
+        ? (api.lost--, { ok: false, needs_click: true, error: "Click in the panel to load your timesheet file." }) : answer(m));
   }
 
   test("access lost while idle: the grid stays, the bar asks for a click, the click reloads", () =>
@@ -1027,4 +1028,14 @@ describe("Sync log: why a Sync stopped", () => {
     expect($(root, ".sync-log").textContent).toContain("SPP changed since your last Sync: waiting for your answer");
     localStorage.clear();
   });
+});
+
+test("each Sync step is also saved to sync-log.txt in the data folder", async () => {
+  const api = fakeApi(week(2), [entry(3)], week(3),
+    { base: { week_start: DAYS[0], synced_at: "x", cells: { [[P, T, Y, "2026-10-12"].join("\u001f")]: { hours: 2, description: "d", note: "n" } } } });
+  const root = await mount(api);
+  await click(btn(root, "Sync"));
+  const saved = calls(api, "append_log").flatMap((m: any) => m.lines).join("\n");
+  expect(saved).toMatch(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} Sync: 1 cell\(s\) to save/);
+  expect(saved).toContain("Saved: SPP kept 1 cell(s)");
 });

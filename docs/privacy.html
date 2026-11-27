@@ -17,7 +17,7 @@ code { background: #f1f3f6; padding: 1px 4px; border-radius: 3px; }
 <h2>What the extension handles</h2>
 <ul>
 <li><strong>Your timesheet in SPP.</strong> On an open SPP timesheet page (<code>*.netsuitesuiteprojectspro.com</code>) it reads the week: projects, tasks, time types, hours, descriptions and notes, and your project list. When you click Sync it saves changed hours through the page itself, with your own login. It never submits a timesheet.</li>
-<li><strong>Your files.</strong> It reads and writes the folder you choose (for example <code>~/Timesheetgate</code>): your hour entries (<code>entries.csv</code>), your project list, the state of the last Sync, and your calendar meetings (<code>calendar/</code>).</li>
+<li><strong>Your files.</strong> It reads and writes the folder you choose (for example <code>~/Timesheetgate</code>): your hour entries (<code>entries.csv</code>), your project list, the state of the last Sync, your calendar meetings (<code>calendar/</code>), and a log of the last Sync steps (<code>sync-log.txt</code>).</li>
 <li><strong>Your Google Calendar, only if you set it up.</strong> It calls the Apps Script you deploy in your own Google account, with your Google login in Chrome. The script returns your meetings of the week (time, title, description, guests' email addresses, your answer, who created them) and the public holidays in your calendar list. The script has read-only access.</li>
 <li><strong>Settings in Chrome.</strong> The address of your calendar script (<code>chrome.storage.local</code>), the folder you chose (IndexedDB), and display choices (<code>localStorage</code>).</li>
 </ul>

@@ -234,6 +234,13 @@ describe("week, stamp, save_projects", () => {
     expect(bad.ok).toBe(false);
   });
 
+  test("append_log adds lines to sync-log.txt and keeps the last 500", async () => {
+    const dir = memDir({ "sync-log.txt": Array.from({ length: 499 }, (_, i) => `old ${i}`).join("\n") + "\n" });
+    expect(await handle(dir, { cmd: "append_log", lines: ["a", "b"] })).toEqual({ ok: true });
+    const lines = dir.files["sync-log.txt"].trimEnd().split("\n");
+    expect([lines.length, lines[0], lines[lines.length - 1]]).toEqual([500, "old 1", "b"]);
+  });
+
   test("an unknown command is an error reply, not a throw", async () => {
     expect(await handle(memDir(), { cmd: "nope" })).toEqual({ ok: false, error: "unknown command: nope" });
   });

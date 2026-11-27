@@ -310,8 +310,12 @@ export function App({ api }: { api: Api }) {
   const [resume, setResume] = useState<{ decision: "overwrite" | "keep" | null } | null>(null);
   const [showLog, setShowLog] = useState(() => localStorage.getItem("timelog.showLog") === "1");
   const [log, setLog] = useState<string[]>([]); // Sync steps, for "Show Sync log" in ⚙
-  const logStep = (line: string) =>
-    setLog((l) => [...l, `${new Date().toTimeString().slice(0, 8)} ${line}`].slice(-200));
+  /** One Sync step: shown under "Show Sync log", and saved to sync-log.txt in the data folder. */
+  const logStep = (line: string) => {
+    const now = new Date();
+    setLog((l) => [...l, `${now.toTimeString().slice(0, 8)} ${line}`].slice(-200));
+    api.host({ cmd: "append_log", lines: [`${localIso(now)} ${now.toTimeString().slice(0, 8)} ${line}`] }).catch(() => {});
+  };
   const [busy, setBusy] = useState(false);
   const [waitingLines, setWaitingLines] = useState(0); // new SPP lines left for the next Sync; survives reloads
   const [selected, setSelected] = useState<string | null>(null);

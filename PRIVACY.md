@@ -13,8 +13,8 @@ affiliated with or endorsed by Oracle NetSuite or Google.
   project list. When you click Sync it saves changed hours through the page itself, with your
   own login. It never submits a timesheet.
 - **Your files.** It reads and writes the folder you choose (for example `~/Timesheetgate`):
-  your hour entries (`entries.csv`), your project list, the state of the last Sync, and your
-  calendar meetings (`calendar/`).
+  your hour entries (`entries.csv`), your project list, the state of the last Sync, your
+  calendar meetings (`calendar/`), and a log of the last Sync steps (`sync-log.txt`).
 - **Your Google Calendar, only if you set it up.** It calls the Apps Script you deploy in your
   own Google account, with your Google login in Chrome. The script returns your meetings of the
   week (time, title, description, guests' email addresses, your answer, who created them) and
