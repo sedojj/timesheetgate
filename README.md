@@ -179,6 +179,10 @@ Every Chrome Web Store upload is a GitHub release with the same version, and onl
 3. Upload that zip in the Chrome Web Store dashboard and submit it for review.
 4. Tag the commit `v<version>` and create the GitHub release with the same zip and short notes.
 
+Unpacked builds (`npm run build`) show e.g. "1.0.0 dev · 464d772 · 27 Nov 18:50" in
+`chrome://extensions` (commit and build time; `*` = uncommitted changes), so you can tell a
+reload picked up new code; store builds show only the version.
+
 The store accepts only a higher version than the last one. Versions before 1.0.0 (0.95) came
 from the commit count. Details for the store listing: [docs/chrome-web-store.md](docs/chrome-web-store.md).
 

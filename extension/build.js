@@ -14,6 +14,14 @@ mkdirSync(`${out}/sidepanel`, { recursive: true });
 
 const manifest = JSON.parse(readFileSync("manifest.json", "utf8"));
 if (store) delete manifest.key;
+else {
+  // Unpacked builds: chrome://extensions shows version_name, so a reload tells which code is loaded.
+  const sha = execSync("git rev-parse --short HEAD").toString().trim();
+  const dirty = execSync("git status --porcelain").toString().trim() ? "*" : ""; // uncommitted changes
+  const now = new Date();
+  const when = `${now.getDate()} ${now.toLocaleString("en-GB", { month: "short" })} ${now.toTimeString().slice(0, 5)}`;
+  manifest.version_name = `${manifest.version} dev · ${sha}${dirty} · ${when}`;
+}
 writeFileSync(`${out}/manifest.json`, JSON.stringify(manifest, null, 2) + "\n");
 cpSync("src/sidepanel/sidepanel.html", `${out}/sidepanel/sidepanel.html`);
 cpSync("src/sidepanel/sidepanel.css", `${out}/sidepanel/sidepanel.css`);
