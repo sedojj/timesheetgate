@@ -660,6 +660,7 @@ export function App({ api }: { api: Api }) {
       if (now.length) {
         setStatus(`Saving ${now.length} cell(s) to SPP…`);
         const r = await api.save(now, data.catalog);
+        for (const line of r.debug ?? []) logStep(line);
         if (r.errors.length || !r.week) {
           logStep(`SPP refused the save: ${r.errors.join(" / ") || "no answer"}.`);
           setErrors(r.errors.length ? r.errors : ["SPP did not confirm the save"]);

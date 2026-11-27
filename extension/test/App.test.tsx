@@ -1039,3 +1039,12 @@ test("each Sync step is also saved to sync-log.txt in the data folder", async ()
   expect(saved).toMatch(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} Sync: 1 cell\(s\) to save/);
   expect(saved).toContain("Saved: SPP kept 1 cell(s)");
 });
+
+test("the save's account from the SPP page goes into the Sync log", async () => {
+  const api = fakeApi(week(2), [entry(3)], week(3),
+    { base: { week_start: DAYS[0], synced_at: "x", cells: { [[P, T, Y, "2026-10-12"].join("\u001f")]: { hours: 2, description: "d", note: "n" } } } });
+  api.save = vi.fn(async () => ({ errors: [], message: "saved", week: week(3), debug: ["Row 5 (new): a / b / c; c5=1 note=\"n\"."] }));
+  const root = await mount(api);
+  await click(btn(root, "Sync"));
+  expect(calls(api, "append_log").flatMap((m: any) => m.lines).join("\n")).toContain('Row 5 (new): a / b / c; c5=1 note="n".');
+});

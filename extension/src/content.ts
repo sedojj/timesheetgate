@@ -2,6 +2,7 @@
 // project catalog through page.ts, and saves with the page's own Save request.
 import { buildCatalog } from "./core/catalog";
 import { parseModel } from "./core/parseModel";
+import { describeSave } from "./core/describeSave";
 import { saveBody } from "./core/saveBody";
 import { unsavedChanges } from "./core/unsaved";
 import type { Catalog, SaveResult, SppWeek, Write } from "./core/types";
@@ -70,7 +71,8 @@ function loadCatalog(): Promise<Catalog> {
 }
 
 async function save(writes: Write[], catalog: Catalog): Promise<SaveResult> {
-  const body = saveBody(formFields(document), readWeek(document), writes, catalog);
+  const before = readWeek(document);
+  const body = saveBody(formFields(document), before, writes, catalog);
   const res = await fetch(formAction(document, location.href), {
     method: "POST",
     body: new URLSearchParams(body),
@@ -79,6 +81,7 @@ async function save(writes: Write[], catalog: Catalog): Promise<SaveResult> {
   const text = await res.text();
   const result = parseResponse(text, readWeek(document).locked);
   if (!res.ok) result.errors.unshift(`SPP answered HTTP ${res.status}`);
+  result.debug = describeSave(body, before, result.week);
   if (!result.week) {
     // Evidence for debugging: what did SPP answer instead of the timesheet page?
     const title = /<title>([^<]*)/i.exec(text)?.[1]?.trim() ?? "";
