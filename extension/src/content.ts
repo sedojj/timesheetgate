@@ -90,6 +90,18 @@ async function save(writes: Write[], catalog: Catalog): Promise<SaveResult> {
   return result;
 }
 
+/** SPP's own "Add rows" dropdown: choosing an option submits the form, and the page comes back
+ *  with that many more empty rows (the options are 3, 6, 10, 20). This is not a timesheet
+ *  submission: the page does exactly this when you pick "3 rows". */
+export function addRows(doc: Document, needed: number): void {
+  const select = doc.querySelector<HTMLSelectElement>('select[name="_add_rows"]');
+  if (!select?.form) throw new Error("SPP's Add rows control was not found on the page");
+  const options = [...select.options].map((o) => o.value).filter((v) => /^\d+$/.test(v)).map(Number).sort((a, b) => a - b);
+  if (!options.length) throw new Error("SPP's Add rows control has no options");
+  select.value = String(options.find((n) => n >= needed) ?? options[options.length - 1]);
+  select.form.submit();
+}
+
 function hasUnsaved(): boolean {
   return !!document.getElementById(MODEL_ID) && unsavedChanges(formFields(document), readWeek(document)).length > 0;
 }
@@ -103,7 +115,8 @@ function pushUnsaved() {
   }, 100);
 }
 
-type Msg = { type: "week" } | { type: "unsaved" } | { type: "catalog" } | { type: "save"; writes: Write[]; catalog: Catalog };
+type Msg = { type: "week" } | { type: "unsaved" } | { type: "catalog" } | { type: "save"; writes: Write[]; catalog: Catalog }
+  | { type: "addRows"; count: number };
 
 if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) {
   chrome.runtime.onMessage.addListener((msg: Msg, _sender, reply) => {
@@ -112,6 +125,10 @@ if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) {
       if (msg.type === "unsaved") return { unsaved: hasUnsaved() };
       if (msg.type === "catalog") return { catalog: await loadCatalog() };
       if (msg.type === "save") return await save(msg.writes, msg.catalog);
+      if (msg.type === "addRows") {
+        setTimeout(() => addRows(document, msg.count), 0); // reply first: the page navigates away
+        return { ok: true };
+      }
       throw new Error("unknown message");
     };
     run().then(reply, (e) => reply({ error: String(e?.message ?? e) }));

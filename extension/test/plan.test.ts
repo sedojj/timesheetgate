@@ -14,7 +14,7 @@ function week(cells: Record<string, Cell> = {}, extra: Partial<SppWeek> = {}, li
   };
   return {
     timesheetId: 1, days: DAYS, dayCols: Object.fromEntries(DAYS.map((d, i) => [d, i + 4])),
-    lines: lines ?? (Object.keys(cells).length ? [line] : []), emptyRow: 2, locked: false, message: null, errors: [],
+    lines: lines ?? (Object.keys(cells).length ? [line] : []), emptyRows: [2], locked: false, message: null, errors: [],
     ...extra,
   };
 }

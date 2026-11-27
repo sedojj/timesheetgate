@@ -20,7 +20,7 @@ function week(hours: number | null, locked = false): SppWeek {
   return {
     timesheetId: 7, days: DAYS, dayCols: Object.fromEntries(DAYS.map((d, i) => [d, i + 4])),
     lines: hours === null ? [] : [line(T, { "2026-10-12": { hours, description: "d", note: "n", col: 5, origId: 1 } })],
-    emptyRow: 2, locked, message: null, errors: [],
+    emptyRows: [2], locked, message: null, errors: [],
   };
 }
 const entry = (hours: number, more: Partial<LocalEntry> = {}): LocalEntry =>
@@ -904,4 +904,50 @@ describe("opening another timesheet", () => {
       await later(2 * 60e3);
       expect(fetched(api)).toEqual(["2026-10-11", "2026-10-11"]);
     }));
+});
+
+describe("new lines in one Sync", () => {
+  const G = "8: Governance";
+  const three = () => [entry(1, { id: "a", task: T }), entry(1, { id: "b", task: C }), entry(1, { id: "c", task: G })];
+  /** SPP's answer to a save: the written cells, each on its own line. */
+  const keeps = (api: any) => {
+    api.save = vi.fn(async (writes: any[]) => {
+      const w = week(null);
+      w.lines = writes.map((x, i) => line(x.task, { [x.date]: { ...x.value, col: 5, origId: i } }, i + 1));
+      return { errors: [], message: "saved", week: w };
+    });
+  };
+  /** The SPP page reloads; the panel reloads, and a Sync waiting for it continues (effects run after act). */
+  const reloadWith = async (api: any, w: SppWeek) => {
+    await act(async () => { api.week = vi.fn(async () => w); api.tabChanged(); await flush(); await flush(); });
+    for (let i = 0; i < 3; i++) await act(flush);
+  };
+
+  test("more new lines than empty rows: Sync asks SPP for rows, then saves them all at once", async () => {
+    const api = fakeApi(week(null), three());
+    keeps(api);
+    api.addRows = vi.fn(async () => {});
+    const root = await mount(api);
+    await click(btn(root, "Sync"));
+    expect(api.addRows).toHaveBeenCalledWith(2); // one empty row, three new lines
+    expect(api.save).not.toHaveBeenCalled();
+    await reloadWith(api, { ...week(null), emptyRows: [2, 3, 4] }); // the page came back with the rows
+    expect(api.save).toHaveBeenCalledTimes(1);
+    expect(api.save.mock.calls[0][0].map((w: any) => w.task).sort()).toEqual([C, T, G].sort());
+    expect(root.textContent).not.toContain("Sync again");
+    expect(root.textContent).toContain("Saved to SPP");
+  });
+
+  test("when SPP adds no rows, Sync saves one new line and says to Sync again", async () => {
+    const api = fakeApi(week(null), three());
+    keeps(api);
+    api.addRows = vi.fn(async () => {});
+    const root = await mount(api);
+    await click(btn(root, "Sync"));
+    await reloadWith(api, week(null)); // still one empty row
+    expect(api.save).toHaveBeenCalledTimes(1);
+    expect(api.save.mock.calls[0][0]).toHaveLength(1);
+    expect(root.textContent).toContain("Sync again");
+    expect(api.addRows).toHaveBeenCalledTimes(1); // not again and again
+  });
 });

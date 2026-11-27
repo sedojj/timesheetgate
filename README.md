@@ -157,7 +157,8 @@ Nothing here is sent anywhere except into your own SPP timesheet.
 
 ## Limits
 
-- Sync adds at most one *new* timesheet line per click; the panel says when to click again.
+- New timesheet lines: Sync uses SPP's own "Add rows" when it needs more empty rows, then saves
+  all at once; if SPP adds none, it saves what fits and says when to click again.
 - PTO ranges stay within the open week (SPP keeps one timesheet per week).
 - The `timelog` command installer is for macOS and Linux; on Windows run
   `python cli/timelog.py` directly. The extension itself works on both.

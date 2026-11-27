@@ -26,6 +26,13 @@ describe("parseModel", () => {
     expect(() => plan(w, [], null)).not.toThrow();
   });
 
+  test("lists every empty row, as after SPP's Add rows", () => {
+    const m = clone();
+    const row = (n: number) => ({ ...m.empty_rows[0], fields: m.empty_rows[0].fields.map((f: any) => ({ ...f, name: f.name.replace(/_r\d+$/, `_r${n}`) })) });
+    m.empty_rows = [row(5), row(6), row(7)];
+    expect(parseModel(m, true).emptyRows).toEqual([5, 6, 7]);
+  });
+
   test("parses lines and cells", () => {
     const w = parseModel(clone(), true);
     expect(w.timesheetId).toBe(126795);
@@ -42,7 +49,7 @@ describe("parseModel", () => {
 
   test("empty row and flags", () => {
     const w = parseModel(clone(), true);
-    expect(w.emptyRow).toBe(5);
+    expect(w.emptyRows).toEqual([5]);
     expect(w.locked).toBe(false);
     expect(parseModel(clone(), false).locked).toBe(true);
     expect(w.errors).toEqual([]);

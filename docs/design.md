@@ -227,7 +227,11 @@ check while the panel is hidden.
 - **Hours are rounded to half hours** by SPP (0.25 typed → 0.5 stored, live test 2026-11-11);
   the CLI only accepts multiples of `hour_step` (default 0.5).
 - **Clearing a cell** (posting `""`) deletes the hour entry; an emptied line stays as an
-  empty line. **One new line per save** for now; more in one POST is not verified.
+  empty line. **New lines go into the page's empty rows** (`empty_rows` in the model; the page
+  renders one). With more new lines than empty rows, Sync first uses SPP's own **Add rows**
+  dropdown (`_add_rows`, options 3/6/10/20; choosing one submits the form, the page returns with
+  more empty rows), waits for the reload and saves everything in one POST. If no rows appear it
+  falls back to the rows there are and says "Sync again" (asked once per timesheet per panel).
 - **The form has a hidden input named `action`**, so `form.action` is that input; the
   POST URL is read with `getAttribute("action")`. The raw save answer has the model but
   not the Save button (drawn by JavaScript).
@@ -236,8 +240,8 @@ check while the panel is hidden.
 Fill method — **direct POST from the open page**: build the body from the page's own
 form plus the model (same fields the page sends), apply the planned changes, POST it,
 then parse `oa_model_timesheet` in the response for `errors` and new `orig_id`s, and
-reload the tab. Falls back to DOM fill only if this breaks. Still to verify: how more
-lines than the page's empty rows are added (`_add_rows`).
+reload the tab. Falls back to DOM fill only if this breaks. More lines than empty rows: see
+"Add rows" above.
 
 ## Reuse from the Rossum SA extension
 

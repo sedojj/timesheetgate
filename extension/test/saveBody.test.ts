@@ -41,12 +41,23 @@ describe("saveBody", () => {
     expect(get(body, "_c9_r5_dialog_notes")).toEqual(["n"]);
   });
 
+  test("several new lines fill the empty rows in order", () => {
+    const acme = { project: "Acme Corp : Acme Impl", timeType: "Billable", date: "2026-10-16", value: { hours: 1, description: "d", note: "n" } };
+    const w = { ...week(), emptyRows: [5, 7] }; // e.g. after SPP's "Add rows"
+    const body = saveBody(fields(), w, [
+      { ...acme, task: "15: Testing Support [Validate]" },
+      { ...acme, task: "13: Configuration/Data Loads [Model]" },
+    ], CATALOG);
+    expect([get(body, "_c2_r5"), get(body, "_c2_r7")]).toEqual([["259870"], ["259868"]]);
+    expect(get(body, "_c9_r7_dialog_notes")).toEqual(["n"]);
+  });
+
   test("more new lines than empty rows are refused", () => {
     const acme = { project: "Acme Corp : Acme Impl", timeType: "Billable", date: "2026-10-16", value: { hours: 1, description: "d", note: "n" } };
     expect(() => saveBody(fields(), week(), [
       { ...acme, task: "15: Testing Support [Validate]" },
       { ...acme, task: "13: Configuration/Data Loads [Model]" },
-    ], CATALOG)).toThrow("one new line per save");
+    ], CATALOG)).toThrow("more new lines than empty rows");
   });
 
   test("day values come from the model, not from unsaved typing", () => {

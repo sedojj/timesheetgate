@@ -16,7 +16,7 @@ function ids(catalog: Catalog, w: Write): [string, string, string] {
   return [project.id, task.id, timeType];
 }
 
-export const MAX_NEW_LINES_ERROR = "one new line per save; Sync again for the next";
+export const MAX_NEW_LINES_ERROR = "more new lines than empty rows in SPP; Sync again for the next";
 
 export function saveBody(formFields: Pair[], week: SppWeek, writes: Write[], catalog: Catalog): Pair[] {
   if (formFields.some(([k]) => /submit/i.test(k))) throw new Error("refusing to send a submit field");
@@ -54,16 +54,15 @@ export function saveBody(formFields: Pair[], week: SppWeek, writes: Write[], cat
   for (const line of week.lines) for (const c of Object.values(line.cells)) cells.set(`${line.row},${c.col}`, c);
 
   const lineRow = new Map(week.lines.map((l) => [[l.project, l.task, l.timeType].join(SEP), l.row]));
-  // SPP renders one empty row; whether it takes more new rows in one save is not verified yet.
-  let free = week.emptyRow === null ? 0 : 1;
-  let nextRow = week.emptyRow ?? 0;
+  // Each new line takes one of the page's empty rows (SPP renders one; "Add rows" gives more).
+  const free = [...week.emptyRows];
   for (const w of writes) {
     const lineKey = [w.project, w.task, w.timeType].join(SEP);
     let row = lineRow.get(lineKey);
     if (row === undefined) {
       const [projectId, taskId, timeTypeId] = ids(catalog, w);
-      if (free-- <= 0) throw new Error(MAX_NEW_LINES_ERROR);
-      row = nextRow++;
+      if (!free.length) throw new Error(MAX_NEW_LINES_ERROR);
+      row = free.shift()!;
       lineRow.set(lineKey, row);
       set(`_c1_r${row}`, projectId);
       set(`_c2_r${row}`, taskId);

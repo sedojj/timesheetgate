@@ -60,13 +60,16 @@ export function parseModel(model: any, hasSaveButton: boolean): SppWeek {
     };
   });
 
-  const emptyName: string | undefined = model.empty_rows?.[0]?.fields?.[0]?.name;
+  const emptyRows: number[] = (model.empty_rows ?? [])
+    .map((r: any) => /_r(\d+)$/.exec(r?.fields?.[0]?.name ?? "")?.[1])
+    .filter(Boolean)
+    .map(Number);
   return {
     timesheetId: model.timesheet_id,
     days: Object.keys(dayCols).sort(),
     dayCols,
     lines,
-    emptyRow: emptyName ? Number(/_r(\d+)$/.exec(emptyName)![1]) : null,
+    emptyRows,
     locked: !hasSaveButton,
     message: model.message?.text ? decode(String(model.message.text).replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "")) : null,
     errors: model.errors ?? [],

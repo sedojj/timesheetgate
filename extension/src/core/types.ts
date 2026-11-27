@@ -15,7 +15,7 @@ export type SppWeek = {
   days: string[]; // 7 ISO dates, Sun..Sat
   dayCols: Record<string, number>;
   lines: SppLine[];
-  emptyRow: number | null;
+  emptyRows: number[]; // rows SPP renders empty, for new lines (more after its "Add rows")
   locked: boolean;
   message: string | null;
   errors: string[];

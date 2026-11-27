@@ -22,7 +22,7 @@ const LINES = [
 ];
 const WEEK: SppWeek = {
   timesheetId: 4711, days: DAYS, dayCols: Object.fromEntries(DAYS.map((d, i) => [d, i + 4])),
-  lines: LINES, emptyRow: 4, locked: false, message: null, errors: [],
+  lines: LINES, emptyRows: [4], locked: false, message: null, errors: [],
 };
 const base = { week_start: DAYS[0], synced_at: "2026-11-17T08:00:00Z",
   cells: Object.fromEntries(LINES.flatMap((l) => Object.entries(l.cells).map(([d, c]) =>
