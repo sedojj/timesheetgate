@@ -245,7 +245,7 @@ Fill method — **direct POST from the open page**: build the body from the page
 form plus the model (same fields the page sends), apply the planned changes, POST it,
 then parse `oa_model_timesheet` in the response for `errors` and new `orig_id`s, and
 reload the tab. Falls back to DOM fill only if this breaks. More lines than empty rows: see
-"Add rows" above.
+"New lines" above.
 
 ## Reuse from the Rossum SA extension
 
