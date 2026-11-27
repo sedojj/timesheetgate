@@ -20,6 +20,23 @@ export function formAction(doc: Document, pageUrl: string): string {
   return new URL(form(doc).getAttribute("action") ?? "", pageUrl).href;
 }
 
+/** This timesheet by a normal page load (GET). After "Add rows" or SPP's own Save the tab shows
+ *  a form answer, and reloading that makes Chrome re-send the old form, which overwrote a save
+ *  (2026-11-27). Order: the tab's own address if it names the timesheet, else the one remembered
+ *  for it in this tab, else one built from the form. */
+export function timesheetUrl(doc: Document, pageUrl: string, remembered: string | null): string {
+  if (/[?;&]timesheet_id=/.test(new URL(pageUrl).search)) return pageUrl;
+  if (remembered) return remembered;
+  const field = (n: string) => (form(doc).elements.namedItem(n) as HTMLInputElement | null)?.value ?? "";
+  const action = formAction(doc, pageUrl);
+  const extra = ["app", "timesheet_id"]
+    .filter((n) => field(n) && !new RegExp(`[?;&]${n}=`).test(action))
+    .map((n) => `${n}=${encodeURIComponent(field(n))}`);
+  return extra.length ? `${action}${action.includes("?") ? ";" : "?"}${extra.join(";")}` : action;
+}
+
+const remembered = (id: string) => `timelog.timesheetUrl:${id}`;
+
 export function readWeek(doc: Document): SppWeek {
   const el = doc.getElementById(MODEL_ID);
   if (!el) throw new Error("timesheet model not found");
@@ -122,7 +139,7 @@ function pushUnsaved() {
 }
 
 type Msg = { type: "week" } | { type: "unsaved" } | { type: "catalog" } | { type: "save"; writes: Write[]; catalog: Catalog }
-  | { type: "addRows"; count: number } | { type: "whyUnsaved" };
+  | { type: "addRows"; count: number } | { type: "whyUnsaved" } | { type: "reload" };
 
 if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) {
   chrome.runtime.onMessage.addListener((msg: Msg, _sender, reply) => {
@@ -133,6 +150,12 @@ if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) {
         return { fields: document.getElementById(MODEL_ID) ? unsavedChanges(formFields(document), readWeek(document)).slice(0, 10) : [] };
       if (msg.type === "catalog") return { catalog: await loadCatalog() };
       if (msg.type === "save") return await save(msg.writes, msg.catalog);
+      if (msg.type === "reload") {
+        const id = (form(document).elements.namedItem("timesheet_id") as HTMLInputElement | null)?.value ?? "";
+        const url = timesheetUrl(document, location.href, sessionStorage.getItem(remembered(id)));
+        setTimeout(() => location.assign(url), 0); // reply first: the page navigates away
+        return { ok: true };
+      }
       if (msg.type === "addRows") {
         const { option, submit } = addRows(document, msg.count);
         setTimeout(submit, 0); // reply first: the page navigates away
@@ -143,6 +166,9 @@ if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) {
     run().then(reply, (e) => reply({ error: String(e?.message ?? e) }));
     return true; // async reply
   });
+  // Remember this tab's normal address of the timesheet, for reloads after a form answer.
+  const id = /[?;&]timesheet_id=(\d+)/.exec(location.search)?.[1];
+  if (id) sessionStorage.setItem(remembered(id), location.href);
   document.addEventListener("input", pushUnsaved, true);
   document.addEventListener("change", pushUnsaved, true);
 }

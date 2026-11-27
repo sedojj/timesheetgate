@@ -61,8 +61,13 @@ const api: Api = {
   // The page picks SPP's "Add rows" option and reloads; the panel follows the reload.
   addRows: async (count) => (await ask({ type: "addRows", count })).option,
   async reload() {
-    const tab = await activeTab();
-    if (tab !== null) await chrome.tabs.reload(tab);
+    // A normal page load of the timesheet, never a reload of a form answer (that re-sends it).
+    try {
+      await ask({ type: "reload" });
+    } catch {
+      const tab = await activeTab();
+      if (tab !== null) await chrome.tabs.reload(tab);
+    }
   },
   whyUnsaved: async () => (await ask({ type: "whyUnsaved" })).fields ?? [],
   async unsaved() {

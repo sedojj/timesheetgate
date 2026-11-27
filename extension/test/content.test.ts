@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import model from "./fixtures/model.json";
 import formFieldsJson from "./fixtures/form-fields.json";
-import { addRows, formAction, waitForWeek, formFields, parseResponse, readWeek } from "../src/content";
+import { addRows, formAction, timesheetUrl, waitForWeek, formFields, parseResponse, readWeek } from "../src/content";
 
 function page(withSave = true): Document {
   const doc = document.implementation.createHTMLDocument("t");
@@ -63,6 +63,15 @@ describe("content", () => {
     const doc = page();
     // In Chrome, form.action returns the hidden <input name="action"> (jsdom does not emulate that).
     expect(formAction(doc, "https://spp.example/timesheet.pl?x=1")).toBe("https://spp.example/timesheet.pl?uid=UID;action=grid;r=TOKEN");
+  });
+
+  test("timesheetUrl: a normal page load of this timesheet, never a form answer to re-send", () => {
+    const doc = page();
+    const get = "https://spp.example/timesheet.pl?uid=UID;app=ta;action=grid;timesheet_id=126795;r=TOKEN";
+    expect(timesheetUrl(doc, get, null)).toBe(get); // the tab already shows the timesheet by address
+    expect(timesheetUrl(doc, "https://spp.example/timesheet.pl", get)).toBe(get); // a form answer: the remembered address
+    expect(timesheetUrl(doc, "https://spp.example/timesheet.pl", null)) // nothing remembered: built from the form
+      .toBe("https://spp.example/timesheet.pl?uid=UID;action=grid;r=TOKEN;app=ta;timesheet_id=126795");
   });
 
   test("waits for the Save button SPP draws after loading", async () => {
