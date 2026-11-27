@@ -241,6 +241,16 @@ describe("week, stamp, save_projects", () => {
     expect([lines.length, lines[0], lines[lines.length - 1]]).toEqual([500, "old 1", "b"]);
   });
 
+  test("appends that arrive at once all reach the log (written one after another)", async () => {
+    const files: Record<string, string> = {};
+    const slow: Dir = { // a real folder takes time to read and write; concurrent appends must not overwrite each other
+      async read(name) { await new Promise((r) => setTimeout(r, 5)); return name in files ? { text: files[name], stamp: "1" } : null; },
+      async write(name, text) { await new Promise((r) => setTimeout(r, 5)); files[name] = text; },
+    };
+    await Promise.all(["a", "b", "c"].map((l) => handle(slow, { cmd: "append_log", lines: [l] })));
+    expect(files["sync-log.txt"].trimEnd().split("\n").sort()).toEqual(["a", "b", "c"]);
+  });
+
   test("an unknown command is an error reply, not a throw", async () => {
     expect(await handle(memDir(), { cmd: "nope" })).toEqual({ ok: false, error: "unknown command: nope" });
   });
