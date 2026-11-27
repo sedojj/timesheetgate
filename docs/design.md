@@ -227,14 +227,15 @@ check while the panel is hidden.
 - **Hours are rounded to half hours** by SPP (0.25 typed → 0.5 stored, live test 2026-11-11);
   the CLI only accepts multiples of `hour_step` (default 0.5).
 - **Clearing a cell** (posting `""`) deletes the hour entry; an emptied line stays as an
-  empty line. **New lines go into the page's empty rows** (`empty_rows` in the model; the page
-  renders one). With more new lines than empty rows, Sync first uses SPP's own **Add rows**
-  dropdown (`_add_rows`, options 3/6/10/20; choosing one submits the form, the page returns with
-  more empty rows), waits for the reload and saves everything in one POST. If no rows appear it
-  falls back to the rows there are and says "Sync again" (asked once per timesheet per panel).
-  **SPP reads rows only up to `_total_rows`.** After Add rows the page still says the old count (its
-  own script raises it as you type), so the save raises it to the last row it fills; without that,
-  rows past it were silently ignored (seen 2026-11-27 in the Sync log).
+  empty line. **New lines: the draft row, then the rows after it, in one save.** SPP's page always
+  shows one empty draft row; typing into it makes the page add the next draft row and raise the
+  hidden `_total_rows`. The server reads rows up to `_total_rows`, so the save writes new lines
+  into the draft row and the following row numbers and raises `_total_rows` to the last one.
+  Without raising it, rows past the count were silently ignored (2026-11-27, Sync log). An
+  earlier attempt used SPP's "Add rows" (`_add_rows`, 3/6/10/20): it submits the page as a form,
+  and the panel's reload of that form answer made Chrome re-send it, overwriting a save; removed.
+  After a save the panel opens the timesheet with a normal page load (`timesheetUrl`), never a
+  tab reload.
 - **The form has a hidden input named `action`**, so `form.action` is that input; the
   POST URL is read with `getAttribute("action")`. The raw save answer has the model but
   not the Save button (drawn by JavaScript).

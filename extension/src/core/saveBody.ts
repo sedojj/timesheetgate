@@ -16,7 +16,6 @@ function ids(catalog: Catalog, w: Write): [string, string, string] {
   return [project.id, task.id, timeType];
 }
 
-export const MAX_NEW_LINES_ERROR = "more new lines than empty rows in SPP; Sync again for the next";
 
 export function saveBody(formFields: Pair[], week: SppWeek, writes: Write[], catalog: Catalog): Pair[] {
   if (formFields.some(([k]) => /submit/i.test(k))) throw new Error("refusing to send a submit field");
@@ -54,15 +53,16 @@ export function saveBody(formFields: Pair[], week: SppWeek, writes: Write[], cat
   for (const line of week.lines) for (const c of Object.values(line.cells)) cells.set(`${line.row},${c.col}`, c);
 
   const lineRow = new Map(week.lines.map((l) => [[l.project, l.task, l.timeType].join(SEP), l.row]));
-  // Each new line takes one of the page's empty rows (SPP renders one; "Add rows" gives more).
+  // New lines go into the page's draft row(s), then the rows after the last one, as SPP's page
+  // does when you type (it adds a draft row and raises _total_rows; see below).
   const free = [...week.emptyRows];
+  let next = Math.max(0, ...week.lines.map((l) => l.row), ...week.emptyRows) + 1;
   for (const w of writes) {
     const lineKey = [w.project, w.task, w.timeType].join(SEP);
     let row = lineRow.get(lineKey);
     if (row === undefined) {
       const [projectId, taskId, timeTypeId] = ids(catalog, w);
-      if (!free.length) throw new Error(MAX_NEW_LINES_ERROR);
-      row = free.shift()!;
+      row = free.length ? free.shift()! : next++;
       lineRow.set(lineKey, row);
       set(`_c1_r${row}`, projectId);
       set(`_c2_r${row}`, taskId);
@@ -83,8 +83,8 @@ export function saveBody(formFields: Pair[], week: SppWeek, writes: Write[], cat
     // Read-only "time off request" field; the page sends "undefined" for cells it has no value for.
     body.push([`_c${col}_r${row}_dialog_sri`, "undefined"]);
   }
-  // SPP reads rows only up to _total_rows; after "Add rows" the page still says the old count
-  // (its own script raises it as you type), so rows past it were ignored (seen 2026-11-27).
+  // SPP reads rows only up to _total_rows; its page raises the count as you type into new rows,
+  // so the save must too, or rows past it are ignored (seen 2026-11-27).
   const lastRow = Math.max(0, ...[...lineRow.values()]);
   const total = Number(body.find(([k]) => k === "_total_rows")?.[1] ?? 0);
   if (lastRow > total) set("_total_rows", String(lastRow));

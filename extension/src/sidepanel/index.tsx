@@ -58,8 +58,6 @@ const api: Api = {
   openTab: () => void chrome.tabs.create({ url: chrome.runtime.getURL("sidepanel/sidepanel.html") }),
   catalog: async () => (await ask({ type: "catalog" })).catalog,
   save: (writes, catalog) => ask({ type: "save", writes, catalog }),
-  // The page picks SPP's "Add rows" option and reloads; the panel follows the reload.
-  addRows: async (count) => (await ask({ type: "addRows", count })).option,
   async reload() {
     // A normal page load of the timesheet, never a reload of a form answer (that re-sends it).
     try {

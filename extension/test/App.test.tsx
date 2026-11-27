@@ -152,20 +152,6 @@ describe("sync", () => {
     expect(calls(api, "save_week")).toEqual([]);
   });
 
-  test("one new SPP line per Sync; the rest waits", async () => {
-    const saved = week(null);
-    saved.lines = [line(C, { "2026-10-12": { hours: 1, description: "d", note: "n", col: 5, origId: 2 } })];
-    const api = fakeApi(week(null), [entry(3), entry(1, { id: "e2", task: C })], saved);
-    const root = await mount(api);
-    await click(btn(root, "Sync"));
-    expect(api.save.mock.calls[0][0].map((w: any) => w.task)).toEqual([C]);
-    expect(root.textContent).toContain("Sync again");
-    expect(calls(api, "save_week")[0].entries.map((e: any) => e.id).sort()).toEqual(["e1", "e2"]);
-    api.week = vi.fn(async () => saved); // the SPP page reloads after the save; the panel follows
-    await act(async () => { api.tabChanged(); await flush(); });
-    expect(root.textContent).toContain("Sync again");
-  });
-
   test("locked week: Sync disabled, no question", async () => {
     const root = await mount(fakeApi(week(2, true), [entry(3)]));
     expect(btn(root, "Sync").disabled).toBe(true);
@@ -909,91 +895,40 @@ describe("opening another timesheet", () => {
 
 describe("new lines in one Sync", () => {
   const G = "8: Governance";
-  const three = () => [entry(1, { id: "a", task: T }), entry(1, { id: "b", task: C }), entry(1, { id: "c", task: G })];
-  /** SPP's answer to a save: the written cells, each on its own line. */
-  const keeps = (api: any) => {
-    api.save = vi.fn(async (writes: any[]) => {
-      const w = week(null);
-      w.lines = writes.map((x, i) => line(x.task, { [x.date]: { ...x.value, col: 5, origId: i } }, i + 1));
-      return { errors: [], message: "saved", week: w };
-    });
-  };
-  /** The SPP page reloads; the panel reloads, and a Sync waiting for it continues (effects run after act). */
-  const reloadWith = async (api: any, w: SppWeek) => {
-    await act(async () => { api.week = vi.fn(async () => w); api.tabChanged(); await flush(); await flush(); });
-    for (let i = 0; i < 3; i++) await act(flush);
-  };
-
-  test("more new lines than empty rows: Sync asks SPP for rows, then saves them all at once", async () => {
-    const api = fakeApi(week(null), three());
-    keeps(api);
-    api.addRows = vi.fn(async () => {});
-    const root = await mount(api);
-    await click(btn(root, "Sync"));
-    expect(api.addRows).toHaveBeenCalledWith(2); // one empty row, three new lines
-    expect(api.save).not.toHaveBeenCalled();
-    await reloadWith(api, { ...week(null), emptyRows: [2, 3, 4] }); // the page came back with the rows
-    expect(api.save).toHaveBeenCalledTimes(1);
-    expect(api.save.mock.calls[0][0].map((w: any) => w.task).sort()).toEqual([C, T, G].sort());
-    expect(root.textContent).not.toContain("Sync again");
-    expect(root.textContent).toContain("Saved to SPP");
-  });
-
-  test("when SPP adds no rows, Sync saves one new line and says to Sync again", async () => {
-    const api = fakeApi(week(null), three());
-    keeps(api);
-    api.addRows = vi.fn(async () => {});
-    const root = await mount(api);
-    await click(btn(root, "Sync"));
-    await reloadWith(api, week(null)); // still one empty row
-    expect(api.save).toHaveBeenCalledTimes(1);
-    expect(api.save.mock.calls[0][0]).toHaveLength(1);
-    expect(root.textContent).toContain("Sync again");
-    expect(api.addRows).toHaveBeenCalledTimes(1); // not again and again
-  });
-});
-
-describe("Sync log", () => {
-  const G = "8: Governance";
-  test("off by default; on, it lists each Sync step, also when SPP adds no rows", async () => {
-    localStorage.clear();
+  test("three new lines and one draft row in SPP: one save carries them all", async () => {
     const api = fakeApi(week(null), [entry(1, { id: "a", task: T }), entry(1, { id: "b", task: C }), entry(1, { id: "c", task: G })]);
     api.save = vi.fn(async (writes: any[]) => {
       const w = week(null);
       w.lines = writes.map((x, i) => line(x.task, { [x.date]: { ...x.value, col: 5, origId: i } }, i + 1));
       return { errors: [], message: "saved", week: w };
     });
-    api.addRows = vi.fn(async () => "3");
     const root = await mount(api);
-    expect($(root, ".sync-log")).toBeNull();
-    await click(btn(root, "⚙"));
-    await click($(root, "input[name=show_log]"));
     await click(btn(root, "Sync"));
-    await act(async () => { api.week = vi.fn(async () => week(null)); api.tabChanged(); await flush(); await flush(); });
-    for (let i = 0; i < 3; i++) await act(flush);
-    const log = $(root, ".sync-log").textContent!;
-    expect(log).toContain("3 cell(s) to save, 3 new line(s), 1 empty row(s) in SPP");
-    expect(log).toContain('Asking SPP for 2 more row(s) ("Add rows" → 3)');
-    expect(log).toContain("Page reloaded: 1 empty row(s) in SPP");
-    expect(log).toContain("saving 1 of 3 new line(s)");
-    expect(log).toContain("Saved: SPP kept 1 cell(s)");
-    expect(btn(root, "Copy log")).not.toBeUndefined();
-    localStorage.clear();
+    expect(api.save).toHaveBeenCalledTimes(1);
+    expect(api.save.mock.calls[0][0].map((w: any) => w.task).sort()).toEqual([C, T, G].sort());
+    expect(root.textContent).not.toContain("Sync again");
+    expect(root.textContent).toContain("Saved to SPP");
   });
+});
 
-  test("a failing Add rows is logged and Sync goes on with the rows there are", async () => {
-    localStorage.setItem("timelog.showLog", "1");
+describe("Sync log", () => {
+  test("off by default; on, it lists the Sync steps", async () => {
+    localStorage.clear();
     const api = fakeApi(week(null), [entry(1, { id: "a", task: T }), entry(1, { id: "b", task: C })]);
     api.save = vi.fn(async (writes: any[]) => {
       const w = week(null);
       w.lines = writes.map((x, i) => line(x.task, { [x.date]: { ...x.value, col: 5, origId: i } }, i + 1));
       return { errors: [], message: "saved", week: w };
     });
-    api.addRows = vi.fn(async () => { throw new Error("SPP's Add rows control was not found on the page"); });
     const root = await mount(api);
+    expect($(root, ".sync-log")).toBeNull();
+    await click(btn(root, "⚙"));
+    await click($(root, "input[name=show_log]"));
     await click(btn(root, "Sync"));
-    expect($(root, ".sync-log").textContent).toContain("Add rows failed: SPP's Add rows control was not found");
-    expect(api.save).toHaveBeenCalledTimes(1);
+    const log = $(root, ".sync-log").textContent!;
+    expect(log).toContain("Sync: 2 cell(s) to save, 2 new line(s), 1 empty row(s) in SPP");
+    expect(log).toContain("Saved: SPP kept 2 cell(s)");
+    expect(btn(root, "Copy log")).not.toBeUndefined();
     localStorage.clear();
   });
 });

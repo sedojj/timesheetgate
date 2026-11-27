@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import model from "./fixtures/model.json";
 import formFieldsJson from "./fixtures/form-fields.json";
-import { addRows, formAction, timesheetUrl, waitForWeek, formFields, parseResponse, readWeek } from "../src/content";
+import { formAction, timesheetUrl, waitForWeek, formFields, parseResponse, readWeek } from "../src/content";
 
 function page(withSave = true): Document {
   const doc = document.implementation.createHTMLDocument("t");
@@ -90,28 +90,3 @@ describe("content", () => {
   });
 });
 
-describe("addRows", () => {
-  /** SPP's "Add rows" dropdown: choosing an option submits the form (the page then has more empty rows). */
-  function page() {
-    const doc = document.implementation.createHTMLDocument("t");
-    doc.body.innerHTML = `<form name="timesheet_main_form"><select name="_add_rows">
-      <option value="BLANK">[Add]</option><option value="3">3 rows</option><option value="6">6 rows</option>
-      <option value="10">10 rows</option><option value="20">20 rows</option></select></form>`;
-    const submitted: string[] = [];
-    (doc.forms[0] as any).submit = () => submitted.push((doc.querySelector("select") as HTMLSelectElement).value);
-    return { doc, submitted };
-  }
-
-  test.each([[2, "3"], [3, "3"], [4, "6"], [11, "20"], [25, "20"]])("%i rows needed: chooses %s and submits like the page", (n, option) => {
-    const { doc, submitted } = page();
-    const { option: chosen, submit } = addRows(doc, n as number);
-    expect([chosen, submitted]).toEqual([option, []]); // checked and chosen first; submitted when asked
-    submit();
-    expect(submitted).toEqual([option]);
-  });
-
-  test("no Add rows control: an error at once, nothing submitted", () => {
-    const doc = document.implementation.createHTMLDocument("t");
-    expect(() => addRows(doc, 2)).toThrow("Add rows");
-  });
-});

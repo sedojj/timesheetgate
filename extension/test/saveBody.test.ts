@@ -58,12 +58,17 @@ describe("saveBody", () => {
     expect(get(body, "_total_rows")).toEqual(["7"]); // SPP reads rows only up to _total_rows
   });
 
-  test("more new lines than empty rows are refused", () => {
+  test("new lines past the draft row take the next rows, like SPP's page does as you type", () => {
     const acme = { project: "Acme Corp : Acme Impl", timeType: "Billable", date: "2026-10-16", value: { hours: 1, description: "d", note: "n" } };
-    expect(() => saveBody(fields(), week(), [
+    const body = saveBody(fields(), week(), [ // the page has one draft row (5)
       { ...acme, task: "15: Testing Support [Validate]" },
       { ...acme, task: "13: Configuration/Data Loads [Model]" },
-    ], CATALOG)).toThrow("more new lines than empty rows");
+      { ...PTO, date: "2026-10-16", task: "2: Company Holiday [Master Phase]" as any, value: { hours: 8, description: "d", note: "n" } },
+    ], { ...CATALOG, projects: CATALOG.projects.map((p) => p.name === PTO.project
+      ? { ...p, tasks: [...p.tasks, { name: "2: Company Holiday [Master Phase]", id: "29870", time_types: ["Non-Billable"] }] } : p) });
+    expect([get(body, "_c2_r5"), get(body, "_c2_r6"), get(body, "_c2_r7")]).toEqual([["259870"], ["259868"], ["29870"]]);
+    expect(get(body, "_c9_r7_dialog_notes")).toEqual(["n"]);
+    expect(get(body, "_total_rows")).toEqual(["7"]);
   });
 
   test("day values come from the model, not from unsaved typing", () => {

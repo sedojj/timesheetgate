@@ -111,20 +111,6 @@ async function save(writes: Write[], catalog: Catalog): Promise<SaveResult> {
   return result;
 }
 
-/** SPP's own "Add rows" dropdown: choosing an option submits the form, and the page comes back
- *  with that many more empty rows (the options are 3, 6, 10, 20). This is not a timesheet
- *  submission: the page does exactly this when you pick "3 rows". */
-export function addRows(doc: Document, needed: number): { option: string; submit: () => void } {
-  const select = doc.querySelector<HTMLSelectElement>('select[name="_add_rows"]');
-  const form = select?.form;
-  if (!select || !form) throw new Error("SPP's Add rows control was not found on the page");
-  const options = [...select.options].map((o) => o.value).filter((v) => /^\d+$/.test(v)).map(Number).sort((a, b) => a - b);
-  if (!options.length) throw new Error("SPP's Add rows control has no options");
-  const option = String(options.find((n) => n >= needed) ?? options[options.length - 1]);
-  // Checked and chosen now (errors reach the panel); submitted after the reply, since the page navigates.
-  return { option, submit: () => { select.value = option; form.submit(); } };
-}
-
 function hasUnsaved(): boolean {
   return !!document.getElementById(MODEL_ID) && unsavedChanges(formFields(document), readWeek(document)).length > 0;
 }
@@ -139,7 +125,7 @@ function pushUnsaved() {
 }
 
 type Msg = { type: "week" } | { type: "unsaved" } | { type: "catalog" } | { type: "save"; writes: Write[]; catalog: Catalog }
-  | { type: "addRows"; count: number } | { type: "whyUnsaved" } | { type: "reload" };
+  | { type: "whyUnsaved" } | { type: "reload" };
 
 if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) {
   chrome.runtime.onMessage.addListener((msg: Msg, _sender, reply) => {
@@ -155,11 +141,6 @@ if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) {
         const url = timesheetUrl(document, location.href, sessionStorage.getItem(remembered(id)));
         setTimeout(() => location.assign(url), 0); // reply first: the page navigates away
         return { ok: true };
-      }
-      if (msg.type === "addRows") {
-        const { option, submit } = addRows(document, msg.count);
-        setTimeout(submit, 0); // reply first: the page navigates away
-        return { option };
       }
       throw new Error("unknown message");
     };
