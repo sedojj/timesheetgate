@@ -72,7 +72,8 @@ function loadCatalog(): Promise<Catalog> {
 
 async function save(writes: Write[], catalog: Catalog): Promise<SaveResult> {
   const before = readWeek(document);
-  const body = saveBody(formFields(document), before, writes, catalog);
+  const page = formFields(document);
+  const body = saveBody(page, before, writes, catalog);
   const res = await fetch(formAction(document, location.href), {
     method: "POST",
     body: new URLSearchParams(body),
@@ -81,7 +82,7 @@ async function save(writes: Write[], catalog: Catalog): Promise<SaveResult> {
   const text = await res.text();
   const result = parseResponse(text, readWeek(document).locked);
   if (!res.ok) result.errors.unshift(`SPP answered HTTP ${res.status}`);
-  result.debug = describeSave(body, before, result.week);
+  result.debug = describeSave(body, before, result.week, page);
   if (!result.week) {
     // Evidence for debugging: what did SPP answer instead of the timesheet page?
     const title = /<title>([^<]*)/i.exec(text)?.[1]?.trim() ?? "";

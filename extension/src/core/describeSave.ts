@@ -5,11 +5,15 @@ import type { SppWeek } from "./types";
 
 type Pair = [string, string];
 
-export function describeSave(body: Pair[], before: SppWeek, after: SppWeek | null): string[] {
+/** pageFields: the form as the page had it, to show its _total_rows next to the one sent. */
+export function describeSave(body: Pair[], before: SppWeek, after: SppWeek | null, pageFields: Pair[] = body): string[] {
   const value = (k: string) => body.find(([n]) => n === k)?.[1];
   const lineRows = new Set(before.lines.map((l) => l.row));
+  const pageTotal = pageFields.find(([n]) => n === "_total_rows")?.[1] ?? "?";
+  const sentTotal = value("_total_rows") ?? "?";
   const out = [
-    `Before: lines in rows ${[...lineRows].join(", ") || "none"}; empty rows ${before.emptyRows.join(", ") || "none"}; _total_rows=${value("_total_rows") ?? "?"}.`,
+    `Before: lines in rows ${[...lineRows].join(", ") || "none"}; empty rows ${before.emptyRows.join(", ") || "none"}; ` +
+      `_total_rows=${pageTotal}${sentTotal !== pageTotal ? `, sent ${sentTotal}` : ""}.`,
   ];
   const rows = new Set<number>();
   for (const [k, v] of body) {

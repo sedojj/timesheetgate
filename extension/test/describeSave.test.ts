@@ -16,8 +16,8 @@ test("names the empty rows, what each new row gets, and SPP's answer", () => {
     { ...acme, task: "15: Testing Support [Validate]" },
     { ...acme, task: "13: Configuration/Data Loads [Model]", value: { hours: 2, description: "d2", note: "" } },
   ], CATALOG);
-  const lines = describeSave(body, w, week());
-  expect(lines[0]).toBe("Before: lines in rows 1, 2, 3, 4; empty rows 5, 7; _total_rows=5.");
+  const lines = describeSave(body, w, week(), formFieldsJson as [string, string][]);
+  expect(lines[0]).toBe("Before: lines in rows 1, 2, 3, 4; empty rows 5, 7; _total_rows=5, sent 7.");
   expect(lines).toContain('Row 5 (new): 1160:11372 / 259870 / 9; c9=1 note="n".');
   expect(lines).toContain('Row 7 (new): 1160:11372 / 259868 / 9; c9=2 note="".');
   expect(lines[lines.length - 1]).toMatch(/^SPP's answer: lines in rows 1, 2, 3, 4; empty rows 5; 0 error\(s\)\.$/);

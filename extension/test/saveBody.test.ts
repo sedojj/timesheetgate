@@ -31,6 +31,11 @@ describe("saveBody", () => {
     expect(get(body, "_c8_r2_dialog_description")).toEqual([]);
   });
 
+  test("_total_rows stays as it is when no new row goes past it", () => {
+    const body = saveBody(fields(), week(), [{ ...PTO, date: "2026-10-15", value: { hours: 3, description: "d", note: "n" } }], CATALOG);
+    expect(get(body, "_total_rows")).toEqual(["5"]);
+  });
+
   test("adds one new line in the empty row", () => {
     const acme = { project: "Acme Corp : Acme Impl", timeType: "Billable", date: "2026-10-16", value: { hours: 1, description: "d", note: "n" } };
     const body = saveBody(fields(), week(), [{ ...acme, task: "15: Testing Support [Validate]" }], CATALOG);
@@ -50,6 +55,7 @@ describe("saveBody", () => {
     ], CATALOG);
     expect([get(body, "_c2_r5"), get(body, "_c2_r7")]).toEqual([["259870"], ["259868"]]);
     expect(get(body, "_c9_r7_dialog_notes")).toEqual(["n"]);
+    expect(get(body, "_total_rows")).toEqual(["7"]); // SPP reads rows only up to _total_rows
   });
 
   test("more new lines than empty rows are refused", () => {

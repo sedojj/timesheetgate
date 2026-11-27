@@ -83,6 +83,11 @@ export function saveBody(formFields: Pair[], week: SppWeek, writes: Write[], cat
     // Read-only "time off request" field; the page sends "undefined" for cells it has no value for.
     body.push([`_c${col}_r${row}_dialog_sri`, "undefined"]);
   }
+  // SPP reads rows only up to _total_rows; after "Add rows" the page still says the old count
+  // (its own script raises it as you type), so rows past it were ignored (seen 2026-11-27).
+  const lastRow = Math.max(0, ...[...lineRow.values()]);
+  const total = Number(body.find(([k]) => k === "_total_rows")?.[1] ?? 0);
+  if (lastRow > total) set("_total_rows", String(lastRow));
   set("_form_has_changed", "1");
   body.push(["_save_grid", "Save"]);
   return body;

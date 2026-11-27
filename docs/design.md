@@ -232,6 +232,9 @@ check while the panel is hidden.
   dropdown (`_add_rows`, options 3/6/10/20; choosing one submits the form, the page returns with
   more empty rows), waits for the reload and saves everything in one POST. If no rows appear it
   falls back to the rows there are and says "Sync again" (asked once per timesheet per panel).
+  **SPP reads rows only up to `_total_rows`.** After Add rows the page still says the old count (its
+  own script raises it as you type), so the save raises it to the last row it fills; without that,
+  rows past it were silently ignored (seen 2026-11-27 in the Sync log).
 - **The form has a hidden input named `action`**, so `form.action` is that input; the
   POST URL is read with `getAttribute("action")`. The raw save answer has the model but
   not the Save button (drawn by JavaScript).
