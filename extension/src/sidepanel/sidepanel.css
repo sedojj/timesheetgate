@@ -86,3 +86,4 @@ tr.drop-target td { background: #fff7d6; }
 .day-view .day-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .day-view .only-accepted { display: inline-flex; gap: 4px; align-items: center; color: #555; white-space: nowrap; }
 .day-view .only-accepted input { margin: 0; }
+.sync-log pre { white-space: pre-wrap; font: 11px ui-monospace, monospace; margin: 4px 0; max-height: 220px; overflow: auto; }

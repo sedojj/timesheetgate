@@ -93,13 +93,15 @@ async function save(writes: Write[], catalog: Catalog): Promise<SaveResult> {
 /** SPP's own "Add rows" dropdown: choosing an option submits the form, and the page comes back
  *  with that many more empty rows (the options are 3, 6, 10, 20). This is not a timesheet
  *  submission: the page does exactly this when you pick "3 rows". */
-export function addRows(doc: Document, needed: number): void {
+export function addRows(doc: Document, needed: number): { option: string; submit: () => void } {
   const select = doc.querySelector<HTMLSelectElement>('select[name="_add_rows"]');
-  if (!select?.form) throw new Error("SPP's Add rows control was not found on the page");
+  const form = select?.form;
+  if (!select || !form) throw new Error("SPP's Add rows control was not found on the page");
   const options = [...select.options].map((o) => o.value).filter((v) => /^\d+$/.test(v)).map(Number).sort((a, b) => a - b);
   if (!options.length) throw new Error("SPP's Add rows control has no options");
-  select.value = String(options.find((n) => n >= needed) ?? options[options.length - 1]);
-  select.form.submit();
+  const option = String(options.find((n) => n >= needed) ?? options[options.length - 1]);
+  // Checked and chosen now (errors reach the panel); submitted after the reply, since the page navigates.
+  return { option, submit: () => { select.value = option; form.submit(); } };
 }
 
 function hasUnsaved(): boolean {
@@ -126,8 +128,9 @@ if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) {
       if (msg.type === "catalog") return { catalog: await loadCatalog() };
       if (msg.type === "save") return await save(msg.writes, msg.catalog);
       if (msg.type === "addRows") {
-        setTimeout(() => addRows(document, msg.count), 0); // reply first: the page navigates away
-        return { ok: true };
+        const { option, submit } = addRows(document, msg.count);
+        setTimeout(submit, 0); // reply first: the page navigates away
+        return { option };
       }
       throw new Error("unknown message");
     };

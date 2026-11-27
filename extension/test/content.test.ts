@@ -95,11 +95,13 @@ describe("addRows", () => {
 
   test.each([[2, "3"], [3, "3"], [4, "6"], [11, "20"], [25, "20"]])("%i rows needed: chooses %s and submits like the page", (n, option) => {
     const { doc, submitted } = page();
-    addRows(doc, n as number);
+    const { option: chosen, submit } = addRows(doc, n as number);
+    expect([chosen, submitted]).toEqual([option, []]); // checked and chosen first; submitted when asked
+    submit();
     expect(submitted).toEqual([option]);
   });
 
-  test("no Add rows control: an error, nothing submitted", () => {
+  test("no Add rows control: an error at once, nothing submitted", () => {
     const doc = document.implementation.createHTMLDocument("t");
     expect(() => addRows(doc, 2)).toThrow("Add rows");
   });

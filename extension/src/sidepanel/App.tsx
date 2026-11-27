@@ -26,7 +26,7 @@ export type Api = {
   /** The data folder; without it (tests) the files count as reachable. */
   folder?: Folder;
   /** SPP's "Add rows": the page reloads with more empty rows (at least `count`), for new lines. */
-  addRows?(count: number): Promise<void>;
+  addRows?(count: number): Promise<string | void>; // the option SPP's dropdown got
   /** Opens the panel in a normal tab: only there Chrome offers "Allow on every visit". */
   openTab?(): void;
   /** Your Google Calendar through your Apps Script web app (calendar/Code.gs). */
@@ -75,13 +75,13 @@ function signature(w: SppWeek): string {
 
 /** Writes for existing lines, plus the new lines that fit the page's empty rows (see saveBody);
  *  `later` new lines wait for more rows. */
-function splitWrites(writes: Write[], week: SppWeek): { now: Write[]; later: number } {
+function splitWrites(writes: Write[], week: SppWeek): { now: Write[]; later: number; fresh: number; fits: number } {
   const lineKey = (w: { project: string; task: string; timeType: string }) => [w.project, w.task, w.timeType].join(SEP);
   const existing = new Set(week.lines.map(lineKey));
   const fresh = [...new Set(writes.map(lineKey).filter((k) => !existing.has(k)))];
   const fits = new Set(fresh.slice(0, week.emptyRows.length));
   const now = writes.filter((w) => existing.has(lineKey(w)) || fits.has(lineKey(w)));
-  return { now, later: Math.max(0, fresh.length - fits.size) };
+  return { now, later: Math.max(0, fresh.length - fits.size), fresh: fresh.length, fits: fits.size };
 }
 
 /** Writes SPP's answer does not show — SPP ignored or changed them. */
@@ -306,6 +306,10 @@ export function App({ api }: { api: Api }) {
   const [asking, setAsking] = useState(false); // the week-level question about SPP's changes is open
   // After SPP's "Add rows" the page reloads; Sync then continues with the same decision.
   const [resume, setResume] = useState<{ decision: "overwrite" | "keep" | null } | null>(null);
+  const [showLog, setShowLog] = useState(() => localStorage.getItem("timelog.showLog") === "1");
+  const [log, setLog] = useState<string[]>([]); // Sync steps, for "Show Sync log" in ⚙
+  const logStep = (line: string) =>
+    setLog((l) => [...l, `${new Date().toTimeString().slice(0, 8)} ${line}`].slice(-200));
   const [busy, setBusy] = useState(false);
   const [waitingLines, setWaitingLines] = useState(0); // new SPP lines left for the next Sync; survives reloads
   const [selected, setSelected] = useState<string | null>(null);
@@ -392,6 +396,7 @@ export function App({ api }: { api: Api }) {
       const r0 = resumeRef.current;
       if (r0 && r0.timesheet === week.timesheetId) {
         resumeRef.current = null;
+        logStep(`Page reloaded: ${week.emptyRows.length} empty row(s) in SPP. Continuing Sync.`);
         setResume({ decision: r0.decision }); // continue the Sync with this reloaded week
       }
       setStatus(week.message ?? "");
@@ -534,6 +539,13 @@ export function App({ api }: { api: Api }) {
           )}
           <br />
           <button disabled={busy || !data} onClick={() => load(true)}>Sync project list</button>
+          <label class="option">
+            <input type="checkbox" name="show_log" checked={showLog} onClick={() => {
+              localStorage.setItem("timelog.showLog", showLog ? "0" : "1");
+              setShowLog(!showLog);
+            }} />
+            Show Sync log
+          </label>
           {api.calendar && (
             <div class="calendar">
               <label>
@@ -613,31 +625,43 @@ export function App({ api }: { api: Api }) {
         return;
       }
       const { writes, localWeek } = resolve(data.plans, decision, data.entries, newId);
-      const { now, later } = splitWrites(writes, data.week);
+      const { now, later, fresh, fits } = splitWrites(writes, data.week);
+      const empty = data.week.emptyRows.length;
+      logStep(`Sync: ${writes.length} cell(s) to save, ${fresh} new line(s), ${empty} empty row(s) in SPP.`);
       // More new lines than empty rows: let SPP add rows first (its own "Add rows"), once per
       // timesheet; the page reloads and Sync continues by itself with everything at once.
       if (later > 0 && api.addRows && rowsAskedRef.current !== data.week.timesheetId) {
         rowsAskedRef.current = data.week.timesheetId;
         resumeRef.current = { decision, timesheet: data.week.timesheetId };
         setStatus(`Adding ${later} row(s) in SPP for the new lines…`);
-        await api.addRows(later);
-        return;
+        try {
+          const option = await api.addRows(later);
+          logStep(`Asking SPP for ${later} more row(s) ("Add rows" → ${option ?? "?"}); the page reloads.`);
+          return;
+        } catch (e) {
+          resumeRef.current = null;
+          logStep(`Add rows failed: ${(e as Error).message ?? e}. Saving the rows there are.`);
+        }
       }
+      if (later > 0) logStep(`SPP has ${empty} empty row(s): saving ${fits} of ${fresh} new line(s); Sync again for the rest.`);
       let week = data.week;
       if (now.length) {
         setStatus(`Saving ${now.length} cell(s) to SPP…`);
         const r = await api.save(now, data.catalog);
         if (r.errors.length || !r.week) {
+          logStep(`SPP refused the save: ${r.errors.join(" / ") || "no answer"}.`);
           setErrors(r.errors.length ? r.errors : ["SPP did not confirm the save"]);
           setStatus("Nothing was saved.");
           return;
         }
         const missing = r.week.timesheetId === data.week.timesheetId ? notKept(now, r.week) : ["a different timesheet"];
         if (missing.length) {
+          logStep(`SPP did not keep: ${missing.join(", ")}.`);
           setErrors([`SPP did not keep: ${missing.join(", ")}. entries.csv was not changed.`]);
           return;
         }
         week = r.week;
+        logStep(`Saved: SPP kept ${now.length} cell(s).`);
       }
       const base = baseOf(week, new Date().toISOString());
       const msg = {
@@ -1001,6 +1025,13 @@ export function App({ api }: { api: Api }) {
         <p>{waitingLines} more new line(s) still to save: Sync again after the page reloads (SPP had too few empty rows).</p>
       )}
       {errors.map((e) => <p class="error">{e}</p>)}
+      {showLog && (
+        <details class="details sync-log" open>
+          <summary>Sync log</summary>
+          <pre>{log.length ? log.join("\n") : "Nothing yet: the next Sync writes its steps here."}</pre>
+          <button onClick={() => navigator.clipboard?.writeText(log.join("\n"))}>Copy log</button>
+        </details>
+      )}
       {asking && !blocked && (
         <div class="details spp-question">
           <b>SPP changed since your last Sync</b> ({changed.lines.length} {changed.lines.length === 1 ? "entry" : "entries"}):

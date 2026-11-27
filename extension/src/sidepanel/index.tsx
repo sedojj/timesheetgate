@@ -59,7 +59,7 @@ const api: Api = {
   catalog: async () => (await ask({ type: "catalog" })).catalog,
   save: (writes, catalog) => ask({ type: "save", writes, catalog }),
   // The page picks SPP's "Add rows" option and reloads; the panel follows the reload.
-  addRows: async (count) => { await ask({ type: "addRows", count }); },
+  addRows: async (count) => (await ask({ type: "addRows", count })).option,
   async reload() {
     const tab = await activeTab();
     if (tab !== null) await chrome.tabs.reload(tab);
