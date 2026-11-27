@@ -21,6 +21,8 @@ export type Api = {
   onTabChange?(cb: () => void): void;
   /** True while the SPP page has typing that is not saved yet. */
   unsaved?(): Promise<boolean>;
+  /** The form fields SPP counts as changed, for the Sync log. */
+  whyUnsaved?(): Promise<string[]>;
   /** Pushed by the page on every edit, so the panel reacts at once. */
   onUnsaved?(cb: (unsaved: boolean) => void): void;
   /** The data folder; without it (tests) the files count as reachable. */
@@ -607,7 +609,10 @@ export function App({ api }: { api: Api }) {
   /** decision: the answer to the question about cells SPP changed since the last Sync. */
   async function sync(decision: "overwrite" | "keep" | null = null) {
     if (!data) return;
-    if (!decision && data.plans.some((p) => p.state === "sppChanged")) return setAsking(true);
+    if (!decision && data.plans.some((p) => p.state === "sppChanged")) {
+      logStep("SPP changed since your last Sync: waiting for your answer.");
+      return setAsking(true);
+    }
     setAsking(false);
     setBusy(true);
     setErrors([]);
@@ -615,11 +620,14 @@ export function App({ api }: { api: Api }) {
     let waiting = false; // SPP is saved; entries.csv waits for the click that restores access
     try {
       if (await api.unsaved?.()) {
+        const fields = (await api.whyUnsaved?.().catch(() => [])) ?? [];
+        logStep(`SPP reports unsaved changes${fields.length ? ` in ${fields.join(", ")}` : ""}; Sync stopped (save or discard them in SPP).`);
         setUnsaved(true);
         return;
       }
       const current = await api.week();
       if (!current || signature(current) !== signature(data.week)) {
+        logStep("SPP's grid differs from what the panel loaded; Sync stopped and the panel reloads.");
         await load();
         setErrors(["SPP changed since the panel loaded (or the page is still reloading). Check the grid and Sync again."]);
         return;

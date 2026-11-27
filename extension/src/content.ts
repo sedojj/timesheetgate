@@ -118,13 +118,15 @@ function pushUnsaved() {
 }
 
 type Msg = { type: "week" } | { type: "unsaved" } | { type: "catalog" } | { type: "save"; writes: Write[]; catalog: Catalog }
-  | { type: "addRows"; count: number };
+  | { type: "addRows"; count: number } | { type: "whyUnsaved" };
 
 if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) {
   chrome.runtime.onMessage.addListener((msg: Msg, _sender, reply) => {
     const run = async () => {
       if (msg.type === "week") return { week: await waitForWeek(document) };
       if (msg.type === "unsaved") return { unsaved: hasUnsaved() };
+      if (msg.type === "whyUnsaved")
+        return { fields: document.getElementById(MODEL_ID) ? unsavedChanges(formFields(document), readWeek(document)).slice(0, 10) : [] };
       if (msg.type === "catalog") return { catalog: await loadCatalog() };
       if (msg.type === "save") return await save(msg.writes, msg.catalog);
       if (msg.type === "addRows") {

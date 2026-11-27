@@ -996,3 +996,35 @@ describe("Sync log", () => {
     localStorage.clear();
   });
 });
+
+describe("Sync log: why a Sync stopped", () => {
+  test.each([
+    ["unsaved changes in SPP, with the fields", (api: any) => {
+      api.unsavedFlag = true;
+      api.whyUnsaved = vi.fn(async () => ["_c5_r3", "_c1_r4"]);
+    }, "SPP reports unsaved changes in _c5_r3, _c1_r4; Sync stopped"],
+    ["SPP's grid changed", (api: any) => {
+      api.week = vi.fn().mockResolvedValueOnce(week(2)).mockResolvedValue(week(5));
+    }, "SPP's grid differs from what the panel loaded; Sync stopped"],
+  ])("%s", async (_, setup, text) => {
+    localStorage.setItem("timelog.showLog", "1");
+    const api = fakeApi(week(2), [entry(3)], undefined,
+      { base: { week_start: DAYS[0], synced_at: "x", cells: { [[P, T, Y, "2026-10-12"].join("\u001f")]: { hours: 2, description: "d", note: "n" } } } });
+    setup(api);
+    const root = await mount(api);
+    api.unsavedFlag = api.unsavedFlag ?? false;
+    await click(btn(root, "Sync"));
+    expect($(root, ".sync-log").textContent).toContain(text);
+    localStorage.clear();
+  });
+
+  test("the SPP-changed question is logged as waiting for an answer", async () => {
+    localStorage.setItem("timelog.showLog", "1");
+    const api = fakeApi(week(3), [entry(2)], undefined,
+      { base: { week_start: DAYS[0], synced_at: "x", cells: { [[P, T, Y, "2026-10-12"].join("\u001f")]: { hours: 2, description: "d", note: "n" } } } });
+    const root = await mount(api);
+    await click(btn(root, "Sync"));
+    expect($(root, ".sync-log").textContent).toContain("SPP changed since your last Sync: waiting for your answer");
+    localStorage.clear();
+  });
+});

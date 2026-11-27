@@ -64,6 +64,7 @@ const api: Api = {
     const tab = await activeTab();
     if (tab !== null) await chrome.tabs.reload(tab);
   },
+  whyUnsaved: async () => (await ask({ type: "whyUnsaved" })).fields ?? [],
   async unsaved() {
     try {
       return (await ask({ type: "unsaved" })).unsaved === true;
