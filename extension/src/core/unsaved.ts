@@ -17,7 +17,8 @@ export function unsavedChanges(formFields: [string, string][], week: SppWeek): s
       const typed = value.trim() === "" ? 0 : Number(value.replace(",", "."));
       differs = Number.isNaN(typed) || Math.abs(typed - saved) >= 0.005;
     } else if (!line) {
-      differs = col === 1 ? value !== ":" && value !== "" : false; // a started new line
+      // a started new line; a saved row without a task keeps its saved project
+      differs = col === 1 ? value !== ":" && value !== "" && value !== week.taskless?.[row] : false;
     } else {
       const ids: Record<number, string> = { 1: line.projectId, 2: line.taskId, 3: line.timeTypeId };
       differs = col in ids && value !== ids[col];

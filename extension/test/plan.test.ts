@@ -89,12 +89,18 @@ describe("plan", () => {
     expect(p.reason).toBe("description and note are required");
   });
 
-  test("duplicate SPP lines are invalid", () => {
+  test("duplicate SPP lines with hours on more than one are invalid", () => {
     const w = week({ [D]: cell(1) });
     const twin = { ...w.lines[0], row: 2 };
     const p = only(plan({ ...w, lines: [w.lines[0], twin] }, [], null));
     expect(p.state).toBe("invalid");
     expect(p.reason).toBe("duplicate SPP lines");
+  });
+
+  test("an empty duplicate of a line does not block: nothing on it can be lost", () => {
+    const w = week({ [D]: cell(1) });
+    const emptyTwin = { ...w.lines[0], row: 2, cells: {} };
+    expect(only(plan({ ...w, lines: [w.lines[0], emptyTwin] }, [local(1)], null)).state).toBe("same");
   });
 
   test("local entries outside the week are ignored", () => {

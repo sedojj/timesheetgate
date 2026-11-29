@@ -43,7 +43,10 @@ function group<T>(items: [string, T][]): Map<string, T[]> {
 
 export function plan(spp: SppWeek, local: LocalEntry[], base: BaseWeek | null): CellPlan[] {
   const days = new Set(spp.days);
-  const lineCount = group(spp.lines.map((l) => [[l.project, l.task, l.timeType].join(SEP), l] as [string, unknown]));
+  // Identical lines count as duplicates only if more than one holds hours: an empty copy has
+  // nothing that could be lost or mixed up, so its key works like a single line.
+  const withHours = spp.lines.filter((l) => Object.keys(l.cells).length);
+  const lineCount = group(withHours.map((l) => [[l.project, l.task, l.timeType].join(SEP), l] as [string, unknown]));
   const dupLines = new Set([...lineCount].filter(([, ls]) => ls.length > 1).map(([k]) => k));
 
   const sppCells = group(

@@ -52,7 +52,15 @@ export function saveBody(formFields: Pair[], week: SppWeek, writes: Write[], cat
   const cells = new Map<string, Cell | null>(); // "row,col" → value
   for (const line of week.lines) for (const c of Object.values(line.cells)) cells.set(`${line.row},${c.col}`, c);
 
-  const lineRow = new Map(week.lines.map((l) => [[l.project, l.task, l.timeType].join(SEP), l.row]));
+  // One row per line; of identical lines, the one with hours (empty copies are left alone).
+  const lineRow = new Map<string, number>();
+  const filled = new Set<string>();
+  for (const l of week.lines) {
+    const k = [l.project, l.task, l.timeType].join(SEP);
+    const hasHours = Object.keys(l.cells).length > 0;
+    if (!lineRow.has(k) || (hasHours && !filled.has(k))) lineRow.set(k, l.row);
+    if (hasHours) filled.add(k);
+  }
   // New lines go into the page's draft row(s), then the rows after the last one, as SPP's page
   // does when you type (it adds a draft row and raises _total_rows; see below).
   const free = [...week.emptyRows];

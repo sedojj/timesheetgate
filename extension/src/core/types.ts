@@ -15,7 +15,8 @@ export type SppWeek = {
   days: string[]; // 7 ISO dates, Sun..Sat
   dayCols: Record<string, number>;
   lines: SppLine[];
-  emptyRows: number[]; // rows SPP renders empty, for new lines (more after its "Add rows")
+  emptyRows: number[]; // rows free for new lines: SPP's draft row, and saved rows without a task
+  taskless?: Record<number, string>; // saved rows without a task → their saved project id
   locked: boolean;
   message: string | null;
   errors: string[];

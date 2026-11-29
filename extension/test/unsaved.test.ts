@@ -26,3 +26,14 @@ test("a started new line in the empty row", () => {
 test("a changed project or task on an existing line", () => {
   expect(unsavedChanges(fields({ _c2_r1: "6151" }), week())).toEqual(["_c2_r1"]);
 });
+
+test("a saved row without a task is no typing; choosing another project for it is", () => {
+  const w = week();
+  const first = w.lines[0];
+  const tasklessWeek = { ...w, lines: w.lines.slice(1), taskless: { [first.row]: first.projectId } };
+  const day = Object.values(first.cells)[0].col;
+  const typed = fields({ [`_c2_r${first.row}`]: "0", [`_c${day}_r${first.row}`]: "" });
+  expect(unsavedChanges(typed, tasklessWeek)).toEqual([]);
+  expect(unsavedChanges(fields({ [`_c1_r${first.row}`]: "1:999", [`_c2_r${first.row}`]: "0", [`_c${day}_r${first.row}`]: "" }), tasklessWeek))
+    .toEqual([`_c1_r${first.row}`]);
+});

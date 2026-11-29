@@ -236,6 +236,11 @@ check while the panel is hidden.
   and the panel's reload of that form answer made Chrome re-send it, overwriting a save; removed.
   After a save the panel opens the timesheet with a normal page load (`timesheetUrl`), never a
   tab reload.
+- **Leftovers SPP keeps:** a saved row with a project but no task (SPP shows "Select...", task
+  id 0) is not a line; the panel treats it as a free row (its saved project is kept for the
+  unsaved check). Identical lines count as duplicates (and block Sync) only when more than one
+  holds hours; an empty copy is ignored and writes go to the line with the hours. Real duplicates
+  with hours on several copies wait for the duplicate-line support.
 - **The form has a hidden input named `action`**, so `form.action` is that input; the
   POST URL is read with `getAttribute("action")`. The raw save answer has the model but
   not the Save button (drawn by JavaScript).

@@ -26,6 +26,23 @@ describe("parseModel", () => {
     expect(() => plan(w, [], null)).not.toThrow();
   });
 
+  /** The model with its first row turned into a saved row without a task ("Select...", id 0). */
+  function withTasklessRow() {
+    const m = clone();
+    const task = m.rows[0].fields.filter((f: any) => f.type === "popup")[1];
+    task.html = '<select><option selected="selected" value="0">Select...</option></select>';
+    for (const f of m.rows[0].fields) if (f.type === "day") f.value = "";
+    return m;
+  }
+
+  test("a row without a task (SPP shows 'Select...') is no line but an empty row", () => {
+    const first = parseModel(clone(), true).lines[0];
+    const w = parseModel(withTasklessRow(), true);
+    expect(w.lines.map((l) => l.row)).not.toContain(first.row);
+    expect(w.emptyRows).toContain(first.row);
+    expect(w.taskless).toEqual({ [first.row]: first.projectId }); // its saved project, for the unsaved check
+  });
+
   test("lists every empty row, as after SPP's Add rows", () => {
     const m = clone();
     const row = (n: number) => ({ ...m.empty_rows[0], fields: m.empty_rows[0].fields.map((f: any) => ({ ...f, name: f.name.replace(/_r\d+$/, `_r${n}`) })) });

@@ -25,6 +25,16 @@ describe("saveBody", () => {
     expect(body[body.length - 1]).toEqual(["_save_grid", "Save"]);
   });
 
+  test("with an empty duplicate of a line, the write goes to the line that has the hours", () => {
+    const w = week();
+    const pto = w.lines.find((l) => l.task === PTO.task)!;
+    const emptyTwin = { ...pto, row: 5, cells: {} };
+    const body = saveBody(fields(), { ...w, lines: [...w.lines, emptyTwin], emptyRows: [] }, // the empty copy last
+      [{ ...PTO, date: "2026-10-15", value: { hours: 3, description: "d", note: "n" } }], CATALOG);
+    expect(get(body, `_c8_r${pto.row}`)).toEqual(["3"]);
+    expect(get(body, "_c8_r5")).toEqual([""]);
+  });
+
   test("clears a cell", () => {
     const body = saveBody(fields(), week(), [{ ...PTO, date: "2026-10-15", value: null }], CATALOG);
     expect(get(body, "_c8_r2")).toEqual([""]);

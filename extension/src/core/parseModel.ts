@@ -28,7 +28,7 @@ export function parseModel(model: any, hasSaveButton: boolean): SppWeek {
   const dayCols: Record<string, number> = {};
   for (const f of firstFields) if (f.type === "day") dayCols[f.date] = cellPos(f.name).col;
 
-  const lines: SppLine[] = rows.map((r) => {
+  const all: SppLine[] = rows.map((r) => {
     const popups = r.fields.filter((f: any) => f.type === "popup");
     const [project, task, timeType] = popups.map((f: any) => selected(f.html));
     const cells: Record<string, SppCell> = {};
@@ -60,16 +60,25 @@ export function parseModel(model: any, hasSaveButton: boolean): SppWeek {
     };
   });
 
-  const emptyRows: number[] = (model.empty_rows ?? [])
-    .map((r: any) => /_r(\d+)$/.exec(r?.fields?.[0]?.name ?? "")?.[1])
-    .filter(Boolean)
-    .map(Number);
+  // A saved row without a task ("Select...", id 0) is a leftover, not a line: an empty row whose
+  // saved project is kept, so the unsaved check does not take it for typing.
+  const hasTask = (l: SppLine) => !!l.taskId && l.taskId !== "0";
+  const lines = all.filter(hasTask);
+  const taskless = Object.fromEntries(all.filter((l) => !hasTask(l)).map((l) => [l.row, l.projectId]));
+  const emptyRows: number[] = [...new Set([
+    ...all.filter((l) => !hasTask(l)).map((l) => l.row),
+    ...(model.empty_rows ?? [])
+      .map((r: any) => /_r(\d+)$/.exec(r?.fields?.[0]?.name ?? "")?.[1])
+      .filter(Boolean)
+      .map(Number),
+  ])].sort((a, b) => a - b);
   return {
     timesheetId: model.timesheet_id,
     days: Object.keys(dayCols).sort(),
     dayCols,
     lines,
     emptyRows,
+    taskless,
     locked: !hasSaveButton,
     message: model.message?.text ? decode(String(model.message.text).replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "")) : null,
     errors: model.errors ?? [],
