@@ -290,6 +290,15 @@ product from SPP.
 4. **Package for colleagues.** Done for the extension (no native host since 2026-11-12);
    a Windows installer for the `timelog` command is still open.
 
+## Parked
+
+- **Duplicate lines** (the same project, task and time type on several SPP lines, each with its
+  own entry on a day). SPP allows it and its lines are interchangeable, so the design would be:
+  `entries.csv` unchanged (several entries per cell are allowed), Sync writes the n-th entry of a
+  day to the n-th identical line, the grid shows the sum, the cell editor lists each entry, and
+  the last-Sync record keeps several entries per cell. Parked 2026-11-30: one line per task with
+  a delimiter in description and note is enough for now. Empty copies are already ignored.
+
 ## Open questions
 
 - Expected hours per day (for "what is missing"), and the week start day.
