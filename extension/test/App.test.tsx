@@ -515,6 +515,28 @@ describe("read-only", () => {
     expect([...calls(api, "set_cell"), ...calls(api, "save_week")]).toEqual([]);
   });
 
+  test("cell details show hours, description and note — no sync status, no value dump", async () => {
+    const root = await mount(fakeApi(week(null), [entry(2, { description: "Workshop prep", note: "Agenda and slides" })]));
+    await click($(root, ".cell.toSpp"));
+    const box = $(root, ".cell-details");
+    expect([...box.querySelectorAll(".entry")].map((e) => e.textContent)).toEqual(["2 hWorkshop prepAgenda and slides"]);
+    expect(box.textContent).not.toContain("Sync status");
+    expect(box.querySelector("details")).toBeNull();
+  });
+
+  test("a conflict shows the timelog's entry and what SPP holds", async () => {
+    const root = await mount(fakeApi(week(3), [entry(2, { description: "Mine", note: "my note" })], undefined,
+      { base: { week_start: DAYS[0], synced_at: "x", cells: { [KEY]: { hours: 2, description: "Mine", note: "my note" } } } }));
+    await click($(root, ".cell.sppChanged"));
+    expect([...root.querySelectorAll(".cell-details .entry")].map((e) => e.textContent)).toEqual(["Timelog2 hMinemy note", "SPP3 hdn"]);
+  });
+
+  test("hours only in SPP: the details say the timelog has none", async () => {
+    const root = await mount(fakeApi(week(8), []));
+    await click($(root, ".cell.sppChanged"));
+    expect([...root.querySelectorAll(".cell-details .entry")].map((e) => e.textContent)).toEqual(["Timelognone", "SPP8 hdn"]);
+  });
+
   test("a blocked cell shows what to tell the agent", async () => {
     const root = await mount(fakeApi(week(3), [entry(2)], undefined,
       { base: { week_start: DAYS[0], synced_at: "x", cells: { [KEY]: { hours: 2, description: "d", note: "n" } } } }));

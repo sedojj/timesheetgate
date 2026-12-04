@@ -29,9 +29,6 @@ td.total.short { background: #fbe0e0; }
 tr.group td { text-align: left; font-weight: 600; background: #eef1f5; padding-top: 6px; }
 thead th { background: #f1f3f6; font-weight: 600; }
 tr.totals td { background: #f1f3f6; }
-.sync-status { margin: 8px 0 2px; }
-.details details summary { cursor: pointer; color: #555; }
-.details details { overflow-wrap: anywhere; }
 th.corner { text-align: left; font-weight: normal; }
 .settings .option { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; margin-top: 6px; }
 .settings .option input { margin: 0; }
@@ -64,3 +61,12 @@ button.sync.blocked { background: #fde2e1; border-color: #dc2626; color: #b00020
 button.sync.same { background: #d9f2d9; border-color: #4caf50; color: #1b5e20; }
 button.sync.neutral { background: #f1f3f6; border-color: #bbb; color: #666; }
 .cell-details code { font: 11px ui-monospace, monospace; background: #eef1f5; padding: 1px 3px; border-radius: 3px; user-select: all; }
+/* Cell details: hours, then description with the note under it. */
+.entry { display: grid; grid-template-columns: auto auto 1fr; column-gap: 8px; margin: 6px 0 0; overflow-wrap: anywhere; }
+.entry .who { color: #777; min-width: 4.5em; }
+.entry .hours { font-weight: 600; white-space: nowrap; }
+.entry .desc { grid-column: 3; }
+.entry .note { grid-column: 3; color: #666; }
+.entry:not(:has(.who)) { grid-template-columns: auto 1fr; }
+.entry:not(:has(.who)) .desc, .entry:not(:has(.who)) .note { grid-column: 2; }
+.entry .none { color: #999; }

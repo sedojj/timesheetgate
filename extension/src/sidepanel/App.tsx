@@ -98,13 +98,6 @@ function label(p: CellPlan): string {
   }
 }
 
-const STATE_TEXT: Record<CellPlan["state"], string> = {
-  same: "In sync",
-  toSpp: "Not in sync — will be saved to SPP",
-  sppChanged: "SPP changed since your last Sync — ask your agent",
-  invalid: "Not in sync — cannot be saved",
-};
-
 const DAY_TARGET = 8;
 // One line per cell colour; an "entry" is one day's hours on one line.
 const LEGEND: [CellPlan["state"], string, string, string][] = [
@@ -118,6 +111,25 @@ const LEGEND: [CellPlan["state"], string, string, string][] = [
 const afterSync = (p: CellPlan): number => p.local?.hours ?? 0;
 
 type Target = { key: string; project: string; task: string; timeType: string; date: string };
+
+/** One cell's hours, description and note, compact; `who` labels it when two are shown. */
+function Entry(props: { who?: string; cell: CellPlan["spp"] }) {
+  const c = props.cell;
+  return (
+    <div class="entry">
+      {props.who && <span class="who">{props.who}</span>}
+      {c ? (
+        <>
+          <span class="hours">{fmt(c.hours)} h</span>
+          <span class="desc">{c.description}</span>
+          <small class="note">{c.note}</small>
+        </>
+      ) : (
+        <span class="none">none</span>
+      )}
+    </div>
+  );
+}
 
 const localIso = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -549,7 +561,6 @@ export function App({ api }: { api: Api }) {
   const [sp, st, sy, sd] = (selected ?? "").split(SEP);
   const target: Target | null = selected ? { key: selected, project: sp, task: st, timeType: sy, date: sd } : null;
   const hint = sel && hintOf(sel, data.entries.filter((e) => cellKey(e.project, e.task, e.time_type, e.date) === sel.key).map((e) => e.id), week.days[0], data.catalog);
-  const v = (c: CellPlan["spp"]) => (c ? `${fmt(c.hours)} h — ${c.description} / ${c.note}` : "none");
 
   return (
     <div>
@@ -626,22 +637,20 @@ export function App({ api }: { api: Api }) {
       {target && sel && (
         <div class="details cell-details">
           <b>{target.task}</b> · {target.project} · {target.timeType} · {target.date}
-          <p class="sync-status">
-            <b>Sync status:</b> {STATE_TEXT[sel.state] + (sel.reason ? ` (${sel.reason})` : "")}
-          </p>
+          {/* The timelog's entry; for a conflict also SPP's, so the difference is visible. */}
+          {sel.state === "sppChanged" ? (
+            <>
+              <Entry who="Timelog" cell={sel.local} />
+              <Entry who="SPP" cell={sel.spp} />
+            </>
+          ) : (
+            <Entry cell={sel.local ?? sel.spp} />
+          )}
           {hint && (
             <p class="hint">
               {hint.split("\n").map((h) => (h.startsWith("timelog ") ? <code>{h}</code> : h)).flatMap((x, i) => (i ? [<br />, x] : [x]))}
             </p>
           )}
-          <details>
-            <summary>Show values</summary>
-            SPP: {v(sel.spp)}
-            <br />
-            Local: {v(sel.local)}
-            <br />
-            Last sync: {v(sel.base)}
-          </details>
         </div>
       )}
       <div class="legend">
