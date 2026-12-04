@@ -533,7 +533,8 @@ describe("read-only", () => {
     const root = await mount(fakeApi(week(null), [entry(2, { description: "Workshop prep", note: "Agenda and slides" })]));
     await click($(root, ".cell.toSpp"));
     const box = $(root, ".cell-details");
-    expect([...box.querySelectorAll(".entry")].map((e) => e.textContent)).toEqual(["2 hWorkshop prepAgenda and slides"]);
+    expect([...box.querySelectorAll(".entry")].map((e) => e.textContent)).toEqual(["2 h · Workshop prep · Agenda and slides"]);
+    expect(box.textContent).not.toContain(P); // the grid's row and column already say which cell
     expect(box.textContent).not.toContain("Sync status");
     expect(box.querySelector("details")).toBeNull();
   });
@@ -542,13 +543,13 @@ describe("read-only", () => {
     const root = await mount(fakeApi(week(3), [entry(2, { description: "Mine", note: "my note" })], undefined,
       { base: { week_start: DAYS[0], synced_at: "x", cells: { [KEY]: { hours: 2, description: "Mine", note: "my note" } } } }));
     await click($(root, ".cell.sppChanged"));
-    expect([...root.querySelectorAll(".cell-details .entry")].map((e) => e.textContent)).toEqual(["Timelog2 hMinemy note", "SPP3 hdn"]);
+    expect([...root.querySelectorAll(".cell-details .entry")].map((e) => e.textContent)).toEqual(["Timelog 2 h · Mine · my note", "SPP 3 h · d · n"]);
   });
 
   test("hours only in SPP: the details say the timelog has none", async () => {
     const root = await mount(fakeApi(week(8), []));
     await click($(root, ".cell.sppChanged"));
-    expect([...root.querySelectorAll(".cell-details .entry")].map((e) => e.textContent)).toEqual(["Timelognone", "SPP8 hdn"]);
+    expect([...root.querySelectorAll(".cell-details .entry")].map((e) => e.textContent)).toEqual(["Timelog none", "SPP 8 h · d · n"]);
   });
 
   test("a blocked cell shows what to tell the agent", async () => {

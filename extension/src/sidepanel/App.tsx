@@ -110,19 +110,17 @@ const LEGEND: [CellPlan["state"], string, string, string][] = [
 /** Totals count the timelog: it is what goes to SPP unless you keep SPP's changes. */
 const afterSync = (p: CellPlan): number => p.local?.hours ?? 0;
 
-type Target = { key: string; project: string; task: string; timeType: string; date: string };
-
-/** One cell's hours, description and note, compact; `who` labels it when two are shown. */
+/** One cell in one line: hours · description · note; `who` labels it when two are shown. */
 function Entry(props: { who?: string; cell: CellPlan["spp"] }) {
   const c = props.cell;
   return (
     <div class="entry">
-      {props.who && <span class="who">{props.who}</span>}
+      {props.who && <span class="who">{props.who} </span>}
       {c ? (
         <>
-          <span class="hours">{fmt(c.hours)} h</span>
-          <span class="desc">{c.description}</span>
-          <small class="note">{c.note}</small>
+          <b>{fmt(c.hours)} h</b>
+          {c.description && ` · ${c.description}`}
+          {c.note && <span class="note">{` · ${c.note}`}</span>}
         </>
       ) : (
         <span class="none">none</span>
@@ -563,8 +561,6 @@ export function App({ api }: { api: Api }) {
     setSelected(null);
     setDayOpen((x) => (x === d ? null : d));
   }
-  const [sp, st, sy, sd] = (selected ?? "").split(SEP);
-  const target: Target | null = selected ? { key: selected, project: sp, task: st, timeType: sy, date: sd } : null;
   const hint = sel && hintOf(sel, data.entries.filter((e) => cellKey(e.project, e.task, e.time_type, e.date) === sel.key).map((e) => e.id), week.days[0], data.catalog);
 
   return (
@@ -638,10 +634,9 @@ export function App({ api }: { api: Api }) {
           />
         );
       })()}
-      {!target && !dayOpen && <div class="details hint">Click a cell for details, or a day for its meetings.</div>}
-      {target && sel && (
+      {!sel && !dayOpen && <div class="details hint">Click a cell for details, or a day for its meetings.</div>}
+      {sel && (
         <div class="details cell-details">
-          <b>{target.task}</b> · {target.project} · {target.timeType} · {target.date}
           {/* The timelog's entry; for a conflict also SPP's, so the difference is visible. */}
           {sel.state === "sppChanged" ? (
             <>
