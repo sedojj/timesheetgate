@@ -31,10 +31,11 @@ The store had 0.95 and 0.99 from the old commit-count scheme; 1.0.0 follows them
   > open timesheet, from a local file (`entries.csv`) that you, scripts or AI agents can edit.
   > Click Sync to save your hours into SPP — it only saves, it never submits.
   >
-  > - Week view grouped by project; add lines and projects in the panel.
+  > - Week view grouped by project, with what Sync will do; one button that tells you whether
+  >   it can sync, is in sync, or needs your agent to sort out a conflict.
   > - Optional: your Google Calendar meetings for the week, through an Apps Script you deploy
-  >   in your own account (read-only); drag a meeting onto a line to log it.
-  > - Public holidays from your calendar, one click to enter them.
+  >   in your own account (read-only), for your agent to log the ones you confirm.
+  > - Public holidays from your calendar, marked in the week.
   > - Everything stays on your computer; no server, no tracking.
   >
   > Setup: https://github.com/sedojj/timesheetgate#install

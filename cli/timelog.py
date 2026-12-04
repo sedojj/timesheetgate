@@ -1,6 +1,6 @@
 """timelog CLI — the only interface the skill uses to read and change the data folder (~/Timesheetgate).
 
-Run: python3 timelog.py <subcommand> ...   (see --help)
+Run: python3 timelog.py <command> ...   (see --help; every command has examples)
 """
 
 from __future__ import annotations
@@ -9,6 +9,7 @@ import argparse
 import json
 import os
 import sys
+import textwrap
 from dataclasses import asdict, replace
 from datetime import date, datetime, timedelta, timezone
 
@@ -276,71 +277,136 @@ def cmd_resolve(a) -> None:
 
 # ── parser ────────────────────────────────────────────────
 def _line_args(p, required: bool) -> None:
-    p.add_argument("--alias")
-    p.add_argument("--project")
-    p.add_argument("--task")
-    p.add_argument("--time-type", dest="time_type")
-    p.add_argument("--hours", type=float, required=required)
-    p.add_argument("--description", required=required)
-    p.add_argument("--note", required=required)
-    p.add_argument("--date")
+    p.add_argument("--alias", help="short name for a project line (see `timelog alias list`)")
+    p.add_argument("--project", help="exact SPP project name; overrides the alias")
+    p.add_argument("--task", help="exact SPP task name; overrides the alias")
+    p.add_argument("--time-type", dest="time_type", help="exact time type, one the task allows (e.g. Billable)")
+    p.add_argument("--hours", type=float, required=required, help="hours, in steps of hour_step (default 0.5)")
+    p.add_argument("--description", required=required, help="what was done; SPP requires it")
+    p.add_argument("--note", required=required, help="the note SPP requires on every entry")
+    p.add_argument("--date", help="YYYY-MM-DD, today or yesterday" + (" (default today)" if required else ""))
+
+
+def _week_args(p) -> None:
+    p.add_argument("--week", help="any day of the SPP week (Sunday to Saturday), YYYY-MM-DD")
+    p.add_argument("--date", help="YYYY-MM-DD, today or yesterday")
+
+
+TOP_EPILOG = """Every command has its own help with examples: timelog <command> --help
+
+Conflicts and invalid cells (Sync in the panel stays blocked until they are fixed):
+  timelog spp                     what differs between SPP and your timelog, with keys
+  timelog resolve <key> --spp     take SPP's value      (only on the user's word)
+  timelog resolve <key> --mine    keep the timelog's    (only on the user's word)
+  timelog edit <id> …             fix an invalid entry (missing note, wrong time type)
+
+The data folder is ~/Timesheetgate, or $TIMELOG_HOME. The extension never submits a timesheet."""
+
+
+def _wrap(text: str) -> str:
+    """Wraps prose for the terminal; indented lines (lists) stay as they are."""
+    return "\n".join(line if line.startswith("  ") else textwrap.fill(line, 88) for line in text.split("\n"))
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="timelog")
-    sub = parser.add_subparsers(dest="cmd", required=True)
+    fmt = argparse.RawDescriptionHelpFormatter
+    parser = argparse.ArgumentParser(
+        prog="timelog", formatter_class=fmt, epilog=TOP_EPILOG,
+        description=_wrap("Your SuiteProjects Pro hours in entries.csv, checked against SPP's rules. "
+                          "The Timesheetgate panel syncs them into SPP when you click Sync."))
+    sub = parser.add_subparsers(dest="cmd", required=True, metavar="<command>")
 
-    p = sub.add_parser("add", help="add an entry to entries.csv")
-    p.add_argument("--meeting", help="calendar event id this entry comes from (marks it used)")
+    def cmd(name, help, description, examples, parent=sub):
+        return parent.add_parser(name, help=help, description=_wrap(description), formatter_class=fmt,
+                                 epilog="Examples:\n" + "\n".join(f"  {e}" for e in examples))
+
+    p = cmd("add", "add an entry to entries.csv",
+            "Adds one hour entry to entries.csv. Checks the names against projects.json, the hour step, "
+            "and that description and note are set. Prints the new entry with its id.",
+            ['timelog add --alias acme --task "9: Kickoff" --hours 1.5 --description "Workshop" --note "Agenda"',
+             'timelog add --project "Acme : Impl" --task "9: Kickoff" --time-type Billable --hours 1 \\\n'
+             '      --description "Mapping workshop" --note "…" --date 2026-11-17 --meeting <event id>'])
+    p.add_argument("--meeting", help="calendar event id this entry comes from (marks it used; see `timelog meetings`)")
     _line_args(p, required=True)
     p.set_defaults(func=cmd_add, date="today")
 
-    p = sub.add_parser("entries", help="list entries of a week (default) or one day")
-    p.add_argument("--week")
-    p.add_argument("--date")
+    p = cmd("entries", "list entries of a week (default) or one day",
+            "Prints the entries of one SPP week (default this week) or one day as JSON, with their ids.",
+            ["timelog entries --week 2026-11-12", "timelog entries --date yesterday"])
+    _week_args(p)
     p.set_defaults(func=cmd_entries)
 
-    p = sub.add_parser("edit", help="change fields of an entry")
-    p.add_argument("id")
+    p = cmd("edit", "change fields of an entry",
+            "Changes the given fields of one entry in entries.csv; the rest stays. Same checks as add.",
+            ["timelog edit 3f9a1c2e --hours 2", 'timelog edit 3f9a1c2e --note "Agenda and slides"',
+             'timelog edit 3f9a1c2e --time-type Non-Billable'])
+    p.add_argument("id", help="the entry's id (see `timelog entries`)")
     _line_args(p, required=False)
     p.set_defaults(func=cmd_edit)
 
-    p = sub.add_parser("delete", help="delete an entry")
-    p.add_argument("id")
+    p = cmd("delete", "delete an entry",
+            "Removes one entry from entries.csv. The next Sync clears it in SPP.",
+            ["timelog delete 3f9a1c2e"])
+    p.add_argument("id", help="the entry's id (see `timelog entries`)")
     p.set_defaults(func=cmd_delete)
 
-    alias = sub.add_parser("alias", help="manage aliases").add_subparsers(dest="alias_cmd", required=True)
-    p = alias.add_parser("set")
-    p.add_argument("name")
-    p.add_argument("--project", required=True)
-    p.add_argument("--task")
-    p.add_argument("--time-type", dest="time_type")
+    alias = sub.add_parser("alias", help="manage aliases (short names for project lines)",
+                           description="Aliases in mapping.json: a short name for a project, optionally with task "
+                                       "and time type.").add_subparsers(dest="alias_cmd", required=True, metavar="<command>")
+    p = cmd("set", "create or change an alias",
+            "Saves an alias in mapping.json. The names are checked against projects.json.",
+            ['timelog alias set acme --project "Acme : Impl" --time-type Billable',
+             'timelog alias set pto --project "Example Co : Time Off" --task "1: PTO" --time-type Non-Billable'],
+            parent=alias)
+    p.add_argument("name", help="the short name, e.g. acme, pto or holiday")
+    p.add_argument("--project", required=True, help="exact SPP project name")
+    p.add_argument("--task", help="exact SPP task name (optional)")
+    p.add_argument("--time-type", dest="time_type", help="exact time type (optional)")
     p.set_defaults(func=cmd_alias_set)
-    alias.add_parser("list").set_defaults(func=cmd_alias_list)
+    cmd("list", "list aliases", "Prints the aliases in mapping.json as JSON.", ["timelog alias list"],
+        parent=alias).set_defaults(func=cmd_alias_list)
 
-    p = sub.add_parser("projects", help="SPP projects, tasks and time types (copy kept by the extension)")
+    p = cmd("projects", "SPP projects, tasks and time types",
+            "Prints projects.json: your SPP projects, their tasks and the time types each task allows. "
+            "The extension keeps it; if a project is missing, open a timesheet in SPP with the panel.",
+            ["timelog projects"])
     p.set_defaults(func=cmd_projects)
 
-    p = sub.add_parser("meetings", help="meetings of a day (default today) or an SPP week, with used/free")
-    p.add_argument("--date")
-    p.add_argument("--week")
+    p = cmd("meetings", "meetings of a day (default today) or an SPP week, with used/free",
+            "Prints the meetings the panel fetched from your calendar (calendar/<week start>.json), "
+            "hours rounded up to the hour step, and whether each is already logged. Status: YES accepted, "
+            "OWNER organizer, MAYBE, INVITED (not answered). Only log meetings the user agreed to.",
+            ["timelog meetings --date 2026-11-17", "timelog meetings --week 2026-11-17"])
+    _week_args(p)
     p.set_defaults(func=cmd_meetings)
 
-    p = sub.add_parser("week", help="hours per line and day, missing hours")
-    p.add_argument("--date", default="today")
+    p = cmd("week", "hours per line and day, missing hours",
+            "Prints a table of one SPP week from entries.csv: hours per line and day, totals, and the hours "
+            "still missing against hours_per_day.",
+            ["timelog week", "timelog week --date 2026-11-12"])
+    p.add_argument("--date", default="today", help="any day of the week, YYYY-MM-DD, today or yesterday")
     p.set_defaults(func=cmd_week)
 
-    p = sub.add_parser("spp", help="cells where SPP and the timelog differ (from the panel's copy of SPP)")
-    p.add_argument("--week")
-    p.add_argument("--date")
-    p.add_argument("--json", action="store_true")
+    p = cmd("spp", "cells where SPP and the timelog differ (from the panel's copy of SPP)",
+            "Compares the panel's copy of SPP (spp/<week start>.json) with entries.csv and the last Sync. "
+            "Lists every cell that is not in sync, with a short key for `timelog resolve`:\n"
+            "  sppChanged  SPP changed since the last Sync: a conflict, Sync is blocked\n"
+            "  invalid     cannot be saved (see the reason); fix it with `timelog edit`\n"
+            "  toSpp       the next Sync writes the timelog's value",
+            ["timelog spp", "timelog spp --week 2026-11-29 --json"])
+    _week_args(p)
+    p.add_argument("--json", action="store_true", help="print the cells as JSON (with ids, SPP, timelog and last-Sync values)")
     p.set_defaults(func=cmd_spp)
 
-    p = sub.add_parser("resolve", help="settle a conflict: take SPP's value, or keep the timelog's")
-    p.add_argument("key")
+    p = cmd("resolve", "settle a conflict: take SPP's value, or keep the timelog's",
+            "Settles one sppChanged cell from `timelog spp`. --spp copies SPP's value into entries.csv; "
+            "--mine lets the next Sync overwrite SPP with the timelog's value. Either holds until SPP changes "
+            "that cell again. Only on the user's word.",
+            ["timelog resolve 3a9f0c --spp", "timelog resolve 3a9f0c --mine"])
+    p.add_argument("key", help="the cell's short key from `timelog spp`")
     side = p.add_mutually_exclusive_group(required=True)
-    side.add_argument("--spp", action="store_true")
-    side.add_argument("--mine", action="store_true")
+    side.add_argument("--spp", action="store_true", help="take SPP's value into entries.csv")
+    side.add_argument("--mine", action="store_true", help="keep the timelog's value; the next Sync writes it to SPP")
     p.set_defaults(func=cmd_resolve)
 
     return parser

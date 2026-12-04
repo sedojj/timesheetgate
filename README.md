@@ -33,7 +33,7 @@ flowchart LR
 
 | Part | Folder | What it does |
 |---|---|---|
-| Chrome extension | `extension/` | Side panel next to the SPP timesheet: shows the week, edits cells, enters PTO, syncs |
+| Chrome extension | `extension/` | Side panel next to the SPP timesheet: shows the week and what Sync will do, syncs. Never edits your hours |
 | `timelog` command | `cli/` | Optional. The one interface for agents, scripts and apps; checks every rule before it writes. Installed by `host/install.sh` |
 | Calendar script | `calendar/` | Optional. Apps Script that returns your meetings to the panel, read-only (see below) |
 | Agent guide | `host/AGENTS.md` | Rules for any AI agent or person editing `entries.csv` |
@@ -104,31 +104,36 @@ uses your Google login in Chrome. After you change the script: **Deploy** → **
 **Public holidays.** The script also reads the public-holiday calendars in your Google
 Calendar list (Google adds your country's one by default; more under *Other calendars* →
 *Browse calendars of interest*). A day off shows in the grid header with its flag, e.g.
-"Tue 17 🇨🇿🎉". Click it to open the day, where **Enter 8 h** writes 8 h on your `holiday` line, with the description
-"Public holiday CZ" and the holiday's name as the note. Set that line once:
-`timelog alias set holiday --project "…" --task "…" --time-type "…"` (for example your time-off
-project's company-holiday task). Nothing is entered without your click.
+"Tue 17 🇨🇿🎉"; click it to see the day. Enter it like any other entry, by you or your agent:
+`timelog add --alias holiday --hours 8 --description "Public holiday CZ" --note "<its name>" --date …`.
+Set that line once: `timelog alias set holiday --project "…" --task "…" --time-type "…"` (for
+example your time-off project's company-holiday task).
 
 ## Daily use
 
 1. **Log hours** any way you like:
    - in Claude: "log 1.5 h to acme", or "review today" at the end of the day;
-   - with the command: `timelog add --alias acme --task "…" --hours 1.5 --description "…" --note "…"`;
-   - in the side panel: click a cell and type, or use **Enter PTO**;
-   - from your calendar: click a day header to see that day's meetings, then drag a meeting
-     onto a line (or a project row for a new line, or **+ Add project**). A small box
-     pre-fills the hours (rounded up to half hours), the title as description and the line's
-     last note; Enter saves. Used meetings are greyed out. Meetings are in time order, each with your answer as an
-     icon (✓ accepted, ★ organizer, ? tentative or not answered; declined ones are hidden); **Only
-     accepted** hides the rest behind a "+N not accepted — show" line;
+   - with the command: `timelog add --alias acme --task "…" --hours 1.5 --description "…" --note "…"`
+     (`timelog --help` lists every command, each with examples);
+   - from your calendar: `timelog meetings` lists a day's meetings; your agent logs the ones you
+     confirm (`timelog add --meeting`). In the panel, a day header shows that day's meetings in
+     time order, each with your answer as an icon (✓ accepted, ★ organizer, ? tentative or not
+     answered; declined ones are hidden) and greyed out once logged; **Only accepted** hides the
+     rest behind a "+N not accepted — show" line;
    - with another agent: tell it to read `~/Timesheetgate/AGENTS.md` first.
+
+   The side panel shows your hours but never changes them: editing is the agents' and the
+   command's job.
 2. **Open the week** in SPP and click the toolbar icon. The panel shows the week grouped by
-   project, each cell's state and "What Sync will do". It updates by itself. **+** on a
-   project row adds a line to it; **+ Add project** adds a project from your project list.
-3. **Click Sync.** Your timelog goes to SPP. If SPP changed since your last Sync (hours typed
-   or corrected in SPP), Sync first asks once for the whole week: **Overwrite with my
-   timelog** or **Keep SPP's (copy to my timelog)**. Nothing in SPP is removed without that
-   question.
+   project, each cell's state and "What Sync will do". It updates by itself. Click a cell for
+   its values and, if it blocks Sync, what fixes it.
+3. **Click Sync.** The button tells what it can do:
+   - **← Sync 5 entries to SPP** (blue): your timelog goes to SPP;
+   - **✓ In sync with SPP** (green): nothing to do;
+   - **⚠ 2 conflicts — ask your agent** (red): SPP changed since your last Sync (hours typed or
+     corrected in SPP), or an entry cannot be saved. Ask your agent to sort it out: it sees the
+     differences with `timelog spp` and, on your word, takes SPP's value or keeps yours
+     (`timelog resolve`). Nothing in SPP is overwritten without that.
 4. **Submit in SPP** when the week is complete.
 
 ## Rules SPP enforces (the tools check them for you)
@@ -148,6 +153,8 @@ project's company-holiday task). Nothing is entered without your click.
 | `mapping.json` | Aliases ("acme", "pto") |
 | `config.json` | Optional: `hour_step` (default 0.5) |
 | `spp-state.json` | What SPP held at the last Sync |
+| `spp/<Sunday>.json` | What SPP holds now, as the panel last read that week |
+| `resolved.json` | Conflicts you settled with `timelog resolve`, until the panel has used them |
 | `calendar/<Sunday>.json` | Optional: your meetings of that SPP week, as last fetched |
 | `calendar/used.json` | Meetings turned into hours (by the panel or `timelog add --meeting`) |
 | `claude/` | Claude Code activity (timelog-claude plugin only) |
@@ -159,7 +166,6 @@ Nothing here is sent anywhere except into your own SPP timesheet.
 
 - New timesheet lines are saved all at once, like SPP's page does when you fill several draft
   lines.
-- PTO ranges stay within the open week (SPP keeps one timesheet per week).
 - The `timelog` command installer is for macOS and Linux; on Windows run
   `python cli/timelog.py` directly. The extension itself works on both.
 - The side panel assumes it sits right of the page: ← means "to SPP".

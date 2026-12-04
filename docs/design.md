@@ -24,7 +24,7 @@ extension (that one is also used by clients and partners).
 | Recorder extension (`recorder/`) | Throwaway. Records one manual timesheet session in SPP so we learn how the page works. |
 | `timelog` Claude plugin (`plugin/`) | Skill + `SessionStart` / `UserPromptSubmit` / `Stop` hooks + stdlib-only Python CLI. Logs activity per client, runs the daily review, answers "what is missing". |
 | `timelog` command (`cli/`, installed by `host/install.sh`) | Optional. The interface for agents, scripts and the Claude plugin. Same files and rules as the panel. |
-| Timesheet extension (`extension/`) | Shows the week as an editable grid, reads the SPP timesheet, fills the differences. |
+| Timesheet extension (`extension/`) | Shows the week and its sync state (read-only), reads the SPP timesheet, fills the differences. |
 
 Code lives in this repo. Each user's data lives outside it, in the data folder, so the
 repo can be shared without anyone's hours in it.
@@ -55,7 +55,14 @@ has hours, a description and a note.
   CLI refuses entry and alias names that are not in it. Seeded once from a recording.
 - `spp-state.json` — per week: what SPP held at the last sync (lines, hour entries
   with description and note), timesheet status (open / submitted / approved), and the
-  time of the last sync. Sync compares SPP with it to see what SPP changed since.
+  time of the last sync. Sync compares SPP with it to see what SPP changed since. Since 2.0
+  each load also records cells where SPP and the timelog agree ("settling"), so a cell the
+  agent copied from SPP does not look changed by SPP later.
+- `spp/<week start>.json` — what SPP holds now, written by the panel on every load of that
+  week (`read_at`). The CLI's `timelog spp` reads it; agents never write it.
+- `resolved.json` — per week start and cell: the SPP value the user settled with
+  `timelog resolve` (`--spp` or `--mine`). While SPP still holds that value it counts as the
+  cell's base; the panel folds it into `spp-state.json` on its next load and removes it.
 
 ## Capture (Claude side)
 
@@ -105,7 +112,7 @@ API. Nothing to install, no admin rights, not blocked by policies on native host
   tab strips; a side panel is not a tab). The persisted choice stays, so the panel asks again,
   silently, on every `pointerdown`/`keydown`. An automatic read (poll, tab change) that finds no
   access shows the bar over the grid. If access drops between the SPP save and the
-  `save_week` write, the panel keeps the message and writes it after the next click.
+  `save_load` write, the panel keeps the message and writes it after the next click.
 - **The fix for good: "Allow on every visit".** An origin with that extended permission keeps
   its grants (`CanAutoGrantViaPersistentPermission`; `CleanupPermissions` skips it). Chrome
   offers it only in its restore dialog, and a side panel has no permission request manager
@@ -113,15 +120,17 @@ API. Nothing to install, no admin rights, not blocked by policies on native host
   panel page in a normal tab; one click there shows the dialog. Confirmed 2026-11-12: after
   choosing it, Preferences holds `file_system_access_extended_permission` = 1 for the
   extension and the grant no longer drops.
-- **Commands:** the panel still sends the old host messages (`week`, `stamp`, `save_week`,
-  `set_cell`, `save_projects`); `src/core/store.ts` answers them over the folder with the
-  same rules and file formats as `cli/timelog_store.py` (CSV with `\r\n` and minimal
-  quoting, hours as `2.0`). A test runs Python on the panel's output to keep them equal.
+- **Commands:** the panel sends host messages (`week`, `stamp`, `save_load`, `save_calendar`,
+  `append_log`, `save_projects`); `src/core/store.ts` answers them over the folder in the same
+  file formats as `cli/timelog_store.py`. Since 2.0 none of them writes `entries.csv`. The
+  sync states are computed by `src/core/plan.ts` and, for the CLI, `cli/timelog_plan.py`;
+  `tests/fixtures/plan-cases.json` runs through both to keep them equal.
 - **Writes:** `createWritable()` writes a swap file and replaces the file on `close()`, so a
   reader never sees a partial file.
-- **Concurrency:** the CLI may write while the panel is open. `save_week` refuses when the
-  week's ids changed since the panel loaded; `set_cell` refuses when that cell's ids changed.
-  `stamp` (`lastModified:size` of `entries.csv`) is polled every 5 s to reload.
+- **Concurrency:** only the CLI and people write `entries.csv`; the panel polls `stamp`
+  (`lastModified:size`) every 5 s to reload. `resolved.json` is written by both: `save_load`
+  removes only the records the panel read and that are unchanged, so one the CLI adds
+  meanwhile stays.
 
 ## Calendar: meetings into the data folder
 
@@ -150,24 +159,21 @@ panel fetches it (`credentials: "include"`, host permissions for `script.google.
   description "Public holiday" for days off. Only that description counts; observances are
   working days. The country code comes from the id's region word (`czech` → `CZ`, a table in
   `src/core/holidays.ts`; two-letter regions are the code), else from the calendar name.
-- **Meetings into hours.** A day header opens the day view; a meeting dragged onto a line (or
-  a project row, or "+ Add project") opens a box pre-filled with the length rounded up to
-  `hour_step`, the title and the line's latest note. `calendar/used.json` records
-  `"<event id>|<date>"` → line; a meeting is used while that cell has hours (computed when
-  read; every `entries.csv` write drops records whose cell has no hours left). `timelog meetings` /
-  `add --meeting` use the same rule.
+- **Meetings into hours.** A day header opens the day view (read-only since 2.0; until then
+  meetings could be dragged onto lines). `timelog add --meeting` logs one; `calendar/used.json`
+  records `"<event id>|<date>"` → line; a meeting is used while that cell has hours (computed
+  when read; every `entries.csv` write drops records whose cell has no hours left).
+  `timelog meetings` shows used / free.
 - **Your answer (`my_status`) is not always true:** seen 2026-11-16, 67 of 127 meetings said
   OWNER, including 10 with more than 10 guests and 35 with no visible guest list. Google reports
   OWNER for events merely on your calendar (hidden guest list, invitation through a group). The
   script records `creators`, `created_by_me` (creator = your calendar id, no extra permission)
   and `guests_visible`; OWNER without `created_by_me` counts as not answered.
-- **The panel never enters a holiday by itself** (only hours the user agreed to): the header
-  shows "Tue 17 🇨🇿🎉"; it opens the day view, where **Enter 8 h** writes 8 h on the `holiday` alias line with description
-  "Public holiday <code>" and the holiday's name as the note.
+- **Holidays are marked, not entered:** the header shows "Tue 17 🇨🇿🎉" and the day view names
+  it; the user or the agent logs it on the `holiday` alias line (`timelog add --alias holiday`).
 
-Opening another timesheet in SPP reloads the panel (it already followed page loads) and now also
-closes what belonged to the previous week: day view, picker, drop box, Sync question, lines added
-without hours.
+Opening another timesheet in SPP reloads the panel (it already followed page loads) and closes
+what belonged to the previous week: the day view and the selected cell.
 
 ## Timesheet extension: sync on click
 
@@ -181,12 +187,16 @@ Writes to SPP happen only when the user clicks **Sync**.
    - SPP equals the timelog → nothing to do.
    - SPP equals the base (unchanged since the last Sync) → the timelog's value is written.
    - Otherwise SPP changed since the last Sync (typed or corrected in SPP, or hours that exist
-     only in SPP) → "SPP changed". Sync asks once for the whole week: **Overwrite with my
-     timelog** (written to SPP, also removing SPP-only hours) or **Keep SPP's** (copied into
-     `entries.csv`). The per-cell conflict choices of earlier versions are gone.
+     only in SPP) → "SPP changed": a conflict. Since 2.0 conflicts are settled through the
+     agent, not the panel: `timelog spp` lists them, `timelog resolve <key> --spp` copies SPP's
+     value into `entries.csv`, `--mine` lets the next Sync overwrite SPP (both recorded in
+     `resolved.json`). Until 2.0 the panel asked once per week: Overwrite / Keep SPP's.
+   - A cell going to SPP is invalid when description or note is missing, its time type is not
+     one its task allows, or its line is not in `projects.json`.
+   - One Sync button with three looks: blocked (conflicts or invalid cells), in sync, ready.
 3. **Sync (click).** Adds missing lines, writes the planned hour entries, and saves the
-   timesheet. It never submits. Then it reads SPP again, writes the new base to
-   `spp-state.json`, and the local side to `entries.csv` via the host.
+   timesheet. It never submits. Then it reads SPP's answer and writes the new base to
+   `spp-state.json` (and SPP's copy to `spp/`). It never writes `entries.csv`.
 4. **Locked weeks.** A submitted or approved timesheet is read-only: Sync is disabled.
 5. **History.** Reading past timesheets seeds `mapping.json` with the user's usual
    project / task / time type combinations.

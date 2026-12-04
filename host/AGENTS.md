@@ -15,6 +15,8 @@ change anything here.
 | `projects.json` | Your SPP projects, their tasks and allowed time types | The extension only |
 | `mapping.json` | Short names (aliases) for projects | `timelog alias set` |
 | `spp-state.json` | What SPP held at the last Sync | The extension only |
+| `spp/<Sunday>.json` | What SPP holds now, as the panel last read that week (`read_at`). Read it through `timelog spp` | The extension only |
+| `resolved.json` | Conflicts the user settled, until the panel has used them | `timelog resolve` only |
 | `calendar/<Sunday>.json` | Optional: the user's meetings of that SPP week (`events`: `start`, `end`, `title`, `description`, `attendees`, `my_status`, `creators`, `created_by_me`, `guests_visible`, `id` shared by a recurring series; `my_status` OWNER is unreliable — Google reports it for events merely on the user's calendar, so trust `created_by_me` or the `status` of `timelog meetings`). Public holidays have `holiday: true`, `date`, `calendar` and `calendar_id`; only `description` "Public holiday" is a day off. Read it to suggest entries; never log a meeting the user has not confirmed | The extension only |
 | `calendar/used.json` | Meetings already turned into hours: `"<event id>\|<date>"` → the line. A meeting counts as used only while that cell still has hours; do not apply this rule yourself, use `timelog meetings` | The panel, `timelog add --meeting` |
 | `claude/` | Claude Code activity log (timelog-claude plugin) | That plugin only |
@@ -41,23 +43,8 @@ An hour entry is one day's hours on one timesheet line. A line is project + task
 The `timelog` command checks every rule above before it writes. It needs only Python 3.
 If it is not on the PATH, use its full path: `{{CLI}}`.
 
-```bash
-timelog projects                     # SPP projects, tasks, time types (JSON)
-timelog alias list                   # short names
-timelog add --project "…" --task "…" --time-type Billable \
-  --hours 1.5 --description "…" --note "…" --date 2026-11-12
-timelog add --alias acme --task "…" --hours 1 --description "…" --note "…"
-timelog entries --week 2026-11-12    # one week (JSON, with ids)
-timelog entries --date yesterday     # one day
-timelog edit <id> --hours 2          # also --note, --description, --task, --date, --alias
-timelog delete <id>
-timelog meetings --date 2026-11-17   # that day's meetings (hours rounded up), used/free, status
-                                     # status: YES accepted, OWNER organizer, MAYBE, INVITED (not answered)
-timelog add --project "…" --task "…" --time-type Billable --hours 1 \
-  --description "Mapping workshop" --note "…" --date 2026-11-17 --meeting <event id>
-timelog week                         # this week: hours per line and day, missing hours
-timelog alias set acme --project "…" [--task "…"] [--time-type Billable]
-```
+Run `timelog --help` for the commands, then `timelog <command> --help` for each one's options
+and examples. The help is the reference; it is kept up to date with the command.
 
 `--date` also accepts `today` and `yesterday`. Errors exit with code 2 and say what is wrong.
 
@@ -87,11 +74,26 @@ ones with `used` set. Only log meetings the user agreed to.
 ## What Sync does with your changes
 
 - New or changed rows go to SPP; rows you delete are cleared in SPP.
-- If SPP changed since the last Sync (hours typed or corrected in SPP), the side panel asks
-  once for the whole week: overwrite SPP with the timelog, or copy SPP's values into it.
-- A row that breaks a rule is shown, not saved; SPP's own errors appear in the panel.
+- The side panel only shows the week and syncs it; it never changes `entries.csv`. All edits go
+  through the CLI or this file.
+- Sync is blocked while the week has a conflict or an invalid cell (see below).
+
+## Conflicts and invalid cells
+
+A **conflict** is a cell SPP changed since the last Sync (someone typed or corrected hours in
+SPP). An **invalid** cell cannot be saved: description or note missing, a time type the task
+does not allow, a line not in `projects.json`, or several SPP lines for the same task.
+
+1. `timelog spp` lists them with a short key (`--json` for the details and entry ids).
+2. Show the user SPP's and the timelog's value, and ask which one is right.
+3. Only on the user's word: `timelog resolve <key> --spp` (take SPP's) or
+   `timelog resolve <key> --mine` (keep the timelog's; the next Sync writes it). Invalid cells:
+   fix the entry with `timelog edit`. Duplicate SPP lines are merged in SPP by the user.
+
+`timelog spp` works from the panel's last read of SPP; if it says the copy is old, ask the user
+to open that week in SPP with the panel.
 
 ## Never
 
-- Never edit `projects.json`, `spp-state.json` or anything in `claude/`.
+- Never edit `projects.json`, `spp-state.json`, `spp/`, `resolved.json` or anything in `claude/`.
 - Never submit a timesheet, or tell the user Sync does — it only saves.
