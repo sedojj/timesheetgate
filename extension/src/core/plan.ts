@@ -45,9 +45,12 @@ function group<T>(items: [string, T][]): Map<string, T[]> {
 /** Only for cells Sync would write: names that are not in projects.json (when it has projects). */
 function catalogProblem(catalog: Catalog | null | undefined, m: Meta): [Problem, string] | null {
   if (!catalog?.projects?.length) return null;
-  const task = catalog.projects.find((p) => p.name === m.project)?.tasks.find((t) => t.name === m.task);
+  const project = catalog.projects.find((p) => p.name === m.project);
+  const task = project?.tasks.find((t) => t.name === m.task);
   if (!task) return ["unknown_line", "not in your project list"];
-  if (!task.time_types.includes(m.timeType)) return ["time_type", `time type ${m.timeType} is not allowed for task ${m.task}`];
+  // An older projects.json has no time types per task: the project's then.
+  if (!(task.time_types ?? project!.time_types ?? []).includes(m.timeType))
+    return ["time_type", `time type ${m.timeType} is not allowed for task ${m.task}`];
   return null;
 }
 

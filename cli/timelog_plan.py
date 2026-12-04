@@ -54,7 +54,8 @@ def _catalog_problem(catalog: dict | None, project: str, task: str, time_type: s
     t = next((t for t in (p or {}).get("tasks", []) if t["name"] == task), None)
     if t is None:
         return ("unknown_line", "not in your project list")
-    if time_type not in t.get("time_types", []):
+    # An older projects.json has no time types per task: the project's then.
+    if time_type not in t.get("time_types", p.get("time_types", [])):
         return ("time_type", f"time type {time_type} is not allowed for task {task}")
     return None
 
