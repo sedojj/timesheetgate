@@ -33,6 +33,10 @@ export type LocalEntry = {
 };
 export type BaseWeek = { week_start: string; synced_at: string; cells: Record<string, Cell> };
 export type CellState = "same" | "toSpp" | "sppChanged" | "invalid";
+/** Why a cell is invalid; the panel turns it into the fix to tell the agent. */
+export type Problem = "duplicate" | "notes" | "time_type" | "unknown_line";
+/** One week's resolve records (resolved.json): SPP cells the user has seen, by cell key. */
+export type Resolved = Record<string, Cell | null>;
 export type CellPlan = {
   key: string;
   project: string;
@@ -40,6 +44,7 @@ export type CellPlan = {
   timeType: string;
   date: string;
   state: CellState;
+  problem?: Problem; // set whenever state is "invalid"
   reason?: string;
   spp: Cell | null;
   local: Cell | null;

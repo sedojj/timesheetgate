@@ -1,6 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { cellKey, plan, resolve } from "../src/core/plan";
-import type { BaseWeek, Cell, LocalEntry, SppLine, SppWeek } from "../src/core/types";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { cellKey, plan, settle, writesOf } from "../src/core/plan";
+import { snapshotOf } from "../src/core/snapshot";
+import type { BaseWeek, Catalog, Cell, LocalEntry, SppLine, SppWeek } from "../src/core/types";
 
 const DAYS = ["2026-10-11", "2026-10-12", "2026-10-13", "2026-10-14", "2026-10-15", "2026-10-16", "2026-10-17"];
 const D = "2026-10-12";
@@ -37,9 +40,9 @@ describe("plan", () => {
     expect(only(plan(week(spp), [...loc], b ? base(b) : null)).state).toBe(state);
   });
 
-  test("local change goes to SPP: resolve writes the timelog's value", () => {
+  test("local change goes to SPP: writesOf writes the timelog's value", () => {
     const p = only(plan(week({ [D]: cell(2) }), [local(3)], base(cell(2))));
-    expect(resolve([p], null, [local(3)], () => "new").writes.map((w) => w.value?.hours)).toEqual([3]);
+    expect(writesOf([p]).map((w) => w.value?.hours)).toEqual([3]);
   });
 
   test("local duplicates merge", () => {
@@ -47,40 +50,28 @@ describe("plan", () => {
     const p = only(plan(week({ [D]: cell(1.5, "x; y", "n") }), entries, null));
     expect(p.state).toBe("same");
     expect(p.local).toEqual(cell(1.5, "x; y", "n"));
-    const r = resolve([p], null, entries, () => "new");
-    expect(r.writes).toEqual([]);
-    expect(r.localWeek.map((e) => e.id)).toEqual(["a", "b"]);
+    expect(writesOf([p])).toEqual([]);
   });
 
   test("local delete clears SPP", () => {
     const p = only(plan(week({ [D]: cell(2) }), [], base(cell(2))));
     expect(p.state).toBe("toSpp");
-    expect(resolve([p], null, [], () => "new").writes).toEqual([{ project: P, task: T, timeType: Y, date: D, value: null }]);
+    expect(writesOf([p])).toEqual([{ project: P, task: T, timeType: Y, date: D, value: null }]);
   });
 
   test("SPP deletion since last Sync is sppChanged", () => {
     expect(only(plan(week(), [local(2)], base(cell(2)))).state).toBe("sppChanged");
   });
 
-  test("sppChanged needs a decision", () => {
-    const p = only(plan(week({ [D]: cell(3) }), [local(2)], base(cell(2))));
-    expect(() => resolve([p], null, [local(2)], () => "new")).toThrow("SPP changed since the last Sync: decide first");
-  });
-
-  test("overwrite writes local, also deleting SPP-only hours", () => {
-    const p = only(plan(week({ [D]: cell(8) }), [], null));
-    const r = resolve([p], "overwrite", [], () => "new");
-    expect(r.writes).toEqual([{ project: P, task: T, timeType: Y, date: D, value: null }]);
-    expect(r.localWeek).toEqual([]);
-  });
-
-  test("keep copies SPP into the timelog", () => {
-    const p = only(plan(week({ [D]: cell(3, "s", "t") }), [local(2)], base(cell(2))));
-    const r = resolve([p], "keep", [local(2)], () => "new");
-    expect(r.writes).toEqual([]);
-    expect(r.localWeek).toEqual([{ ...local(3, "s", "t"), id: "new" }]);
-    const gone = only(plan(week(), [local(2)], base(cell(2))));
-    expect(resolve([gone], "keep", [local(2)], () => "new").localWeek).toEqual([]);
+  test("writesOf writes exactly the toSpp cells, local value", () => {
+    const other = "2026-10-13";
+    const w = week({ [D]: cell(3), [other]: cell(1) });
+    const ps = plan(w, [local(3), { ...local(5), id: "e2", date: other }, { ...local(2), id: "e3", date: "2026-10-14" }],
+      { week_start: DAYS[0], synced_at: "x", cells: { [cellKey(P, T, Y, other)]: cell(1) } });
+    expect(writesOf(ps)).toEqual([
+      { project: P, task: T, timeType: Y, date: other, value: cell(5) },
+      { project: P, task: T, timeType: Y, date: "2026-10-14", value: cell(2) },
+    ]);
   });
 
   test("invalid when note missing", () => {
@@ -125,5 +116,68 @@ describe("review fixes: plan", () => {
   });
   test("hours equal within half a hundredth", () => {
     expect(only(plan(week({ [D]: cell(1.33) }), [local(1.333)], null)).state).toBe("same");
+  });
+});
+
+type Case = {
+  name: string; days: string[];
+  spp: { project: string; task: string; time_type: string; cells: Record<string, Cell> }[];
+  local: LocalEntry[]; base: Record<string, Cell> | null; resolved: Record<string, Cell | null> | null;
+  catalog: Catalog | null; expect: Record<string, [string, string | null, string | null]>;
+};
+const CASES: Case[] = JSON.parse(readFileSync(join(__dirname, "..", "..", "tests", "fixtures", "plan-cases.json"), "utf8"));
+const unbar = <T,>(o: Record<string, T> | null) => o && Object.fromEntries(Object.entries(o).map(([k, v]) => [k.split("|").join("\u001f"), v]));
+
+describe("shared cases (same file as tests/test_plan.py)", () => {
+  test.each(CASES.map((c) => [c.name, c] as const))("%s", (_, c) => {
+    const w: SppWeek = {
+      timesheetId: 1, days: c.days, dayCols: Object.fromEntries(c.days.map((d, i) => [d, i + 4])),
+      lines: c.spp.map((l, i) => ({
+        row: i + 1, projectId: "1:2", project: l.project, taskId: "1", task: l.task, timeTypeId: "9", timeType: l.time_type,
+        cells: Object.fromEntries(Object.entries(l.cells).map(([d, x]) => [d, { ...x, col: 5, origId: 1 }])),
+      })),
+      emptyRows: [], locked: false, message: null, errors: [],
+    };
+    const b = c.base ? { week_start: c.days[0], synced_at: "x", cells: unbar(c.base)! } : null;
+    const ps = plan(w, c.local, b, { resolved: unbar(c.resolved) ?? undefined, catalog: c.catalog });
+    expect(Object.fromEntries(ps.map((p) => [p.key, [p.state, p.problem ?? null, p.reason ?? null]]))).toEqual(unbar(c.expect));
+  });
+});
+
+describe("settle", () => {
+  test("settle copies SPP into the base for same cells", () => {
+    const ps = plan(week({ [D]: cell(3) }), [local(3)], base(cell(2)));
+    expect(settle(ps, base(cell(2)), DAYS[0], "now")).toEqual({ week_start: DAYS[0], synced_at: "x", cells: { [KEY]: cell(3) } });
+  });
+  test("settle creates a base for a never-synced week", () => {
+    const ps = plan(week({ [D]: cell(2) }), [local(2)], null);
+    expect(settle(ps, null, DAYS[0], "now")).toEqual({ week_start: DAYS[0], synced_at: "now", cells: { [KEY]: cell(2) } });
+  });
+  test("settle returns null when nothing changes", () => {
+    const ps = plan(week({ [D]: cell(3) }), [local(2)], base(cell(2)));
+    expect(settle(ps, base(cell(2)), DAYS[0], "now")).toBeNull();
+  });
+  test("settle drops a base cell when SPP and local are both empty", () => {
+    const ps = plan(week(), [], base(cell(2)));
+    expect(settle(ps, base(cell(2)), DAYS[0], "now")).toEqual({ week_start: DAYS[0], synced_at: "x", cells: {} });
+  });
+  test("settle keeps a matching resolved record as the base", () => {
+    const ps = plan(week({ [D]: cell(3) }), [local(2)], base(cell(2)), { resolved: { [KEY]: cell(3) } });
+    expect(settle(ps, base(cell(2)), DAYS[0], "now")!.cells).toEqual({ [KEY]: cell(3) });
+  });
+});
+
+describe("snapshotOf", () => {
+  test("snapshotOf keeps empty lines in row order", () => {
+    const w = week({ [D]: cell(2) });
+    const empty = { ...w.lines[0], row: 0, task: "1: Empty", cells: {} };
+    const s = snapshotOf({ ...w, lines: [w.lines[0], empty] }, "2026-10-12T10:00:00Z");
+    expect(s).toEqual({
+      timesheet_id: 1, week_start: DAYS[0], days: DAYS, read_at: "2026-10-12T10:00:00Z", locked: false,
+      lines: [
+        { project: P, task: "1: Empty", time_type: Y, cells: {} },
+        { project: P, task: T, time_type: Y, cells: { [D]: cell(2) } },
+      ],
+    });
   });
 });

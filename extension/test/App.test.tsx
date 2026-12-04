@@ -86,7 +86,8 @@ describe("sync", () => {
     expect(api.save.mock.calls[0][0][0].value.hours).toBe(3);
   });
 
-  test("SPP change: Sync asks once; Overwrite writes the timelog", async () => {
+  test.skip("SPP change: Sync asks once; Overwrite writes the timelog" // Task 6
+   , async () => {
     const api = fakeApi(week(3), [entry(2)], week(2), lastSync(2));
     const root = await mount(api);
     expect($(root, ".cell.sppChanged")).not.toBeNull();
@@ -99,7 +100,8 @@ describe("sync", () => {
     expect($(root, ".spp-question")).toBeNull();
   });
 
-  test("Keep copies SPP's value into entries.csv and writes nothing to SPP", async () => {
+  test.skip("Keep copies SPP's value into entries.csv and writes nothing to SPP" // Task 6
+   , async () => {
     const api = fakeApi(week(3), [entry(2)], undefined, lastSync(2));
     const root = await mount(api);
     await click(btn(root, "Sync"));

@@ -1,0 +1,1157 @@
+[
+ {
+  "name": "same",
+  "days": [
+   "2026-10-11",
+   "2026-10-12",
+   "2026-10-13",
+   "2026-10-14",
+   "2026-10-15",
+   "2026-10-16",
+   "2026-10-17"
+  ],
+  "spp": [
+   {
+    "project": "Acme : Impl",
+    "task": "9: Kickoff",
+    "time_type": "Billable",
+    "cells": {
+     "2026-10-12": {
+      "hours": 2,
+      "description": "d",
+      "note": "n"
+     }
+    }
+   }
+  ],
+  "local": [
+   {
+    "id": "e1",
+    "date": "2026-10-12",
+    "project": "Acme : Impl",
+    "task": "9: Kickoff",
+    "time_type": "Billable",
+    "hours": 2,
+    "description": "d",
+    "note": "n"
+   }
+  ],
+  "base": null,
+  "resolved": null,
+  "catalog": {
+   "updated": "x",
+   "source": "extension",
+   "time_type_ids": {
+    "Billable": "9",
+    "Non-Billable": "7"
+   },
+   "projects": [
+    {
+     "name": "Acme : Impl",
+     "id": "1:2",
+     "time_types": [
+      "Billable",
+      "Non-Billable"
+     ],
+     "tasks": [
+      {
+       "name": "9: Kickoff",
+       "id": "9",
+       "time_types": [
+        "Billable"
+       ]
+      },
+      {
+       "name": "2: Analysis",
+       "id": "10",
+       "time_types": [
+        "Non-Billable"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "Acme : Impl|9: Kickoff|Billable|2026-10-12": [
+    "same",
+    null,
+    null
+   ]
+  }
+ },
+ {
+  "name": "local-change-to-spp",
+  "days": [
+   "2026-10-11",
+   "2026-10-12",
+   "2026-10-13",
+   "2026-10-14",
+   "2026-10-15",
+   "2026-10-16",
+   "2026-10-17"
+  ],
+  "spp": [
+   {
+    "project": "Acme : Impl",
+    "task": "9: Kickoff",
+    "time_type": "Billable",
+    "cells": {
+     "2026-10-12": {
+      "hours": 2,
+      "description": "d",
+      "note": "n"
+     }
+    }
+   }
+  ],
+  "local": [
+   {
+    "id": "e1",
+    "date": "2026-10-12",
+    "project": "Acme : Impl",
+    "task": "9: Kickoff",
+    "time_type": "Billable",
+    "hours": 3,
+    "description": "d",
+    "note": "n"
+   }
+  ],
+  "base": {
+   "Acme : Impl|9: Kickoff|Billable|2026-10-12": {
+    "hours": 2,
+    "description": "d",
+    "note": "n"
+   }
+  },
+  "resolved": null,
+  "catalog": {
+   "updated": "x",
+   "source": "extension",
+   "time_type_ids": {
+    "Billable": "9",
+    "Non-Billable": "7"
+   },
+   "projects": [
+    {
+     "name": "Acme : Impl",
+     "id": "1:2",
+     "time_types": [
+      "Billable",
+      "Non-Billable"
+     ],
+     "tasks": [
+      {
+       "name": "9: Kickoff",
+       "id": "9",
+       "time_types": [
+        "Billable"
+       ]
+      },
+      {
+       "name": "2: Analysis",
+       "id": "10",
+       "time_types": [
+        "Non-Billable"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "Acme : Impl|9: Kickoff|Billable|2026-10-12": [
+    "toSpp",
+    null,
+    null
+   ]
+  }
+ },
+ {
+  "name": "spp-change-conflict",
+  "days": [
+   "2026-10-11",
+   "2026-10-12",
+   "2026-10-13",
+   "2026-10-14",
+   "2026-10-15",
+   "2026-10-16",
+   "2026-10-17"
+  ],
+  "spp": [
+   {
+    "project": "Acme : Impl",
+    "task": "9: Kickoff",
+    "time_type": "Billable",
+    "cells": {
+     "2026-10-12": {
+      "hours": 3,
+      "description": "d",
+      "note": "n"
+     }
+    }
+   }
+  ],
+  "local": [
+   {
+    "id": "e1",
+    "date": "2026-10-12",
+    "project": "Acme : Impl",
+    "task": "9: Kickoff",
+    "time_type": "Billable",
+    "hours": 2,
+    "description": "d",
+    "note": "n"
+   }
+  ],
+  "base": {
+   "Acme : Impl|9: Kickoff|Billable|2026-10-12": {
+    "hours": 2,
+    "description": "d",
+    "note": "n"
+   }
+  },
+  "resolved": null,
+  "catalog": {
+   "updated": "x",
+   "source": "extension",
+   "time_type_ids": {
+    "Billable": "9",
+    "Non-Billable": "7"
+   },
+   "projects": [
+    {
+     "name": "Acme : Impl",
+     "id": "1:2",
+     "time_types": [
+      "Billable",
+      "Non-Billable"
+     ],
+     "tasks": [
+      {
+       "name": "9: Kickoff",
+       "id": "9",
+       "time_types": [
+        "Billable"
+       ]
+      },
+      {
+       "name": "2: Analysis",
+       "id": "10",
+       "time_types": [
+        "Non-Billable"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "Acme : Impl|9: Kickoff|Billable|2026-10-12": [
+    "sppChanged",
+    null,
+    null
+   ]
+  }
+ },
+ {
+  "name": "spp-only-no-base-conflict",
+  "days": [
+   "2026-10-11",
+   "2026-10-12",
+   "2026-10-13",
+   "2026-10-14",
+   "2026-10-15",
+   "2026-10-16",
+   "2026-10-17"
+  ],
+  "spp": [
+   {
+    "project": "Acme : Impl",
+    "task": "9: Kickoff",
+    "time_type": "Billable",
+    "cells": {
+     "2026-10-12": {
+      "hours": 8,
+      "description": "d",
+      "note": "n"
+     }
+    }
+   }
+  ],
+  "local": [],
+  "base": null,
+  "resolved": null,
+  "catalog": {
+   "updated": "x",
+   "source": "extension",
+   "time_type_ids": {
+    "Billable": "9",
+    "Non-Billable": "7"
+   },
+   "projects": [
+    {
+     "name": "Acme : Impl",
+     "id": "1:2",
+     "time_types": [
+      "Billable",
+      "Non-Billable"
+     ],
+     "tasks": [
+      {
+       "name": "9: Kickoff",
+       "id": "9",
+       "time_types": [
+        "Billable"
+       ]
+      },
+      {
+       "name": "2: Analysis",
+       "id": "10",
+       "time_types": [
+        "Non-Billable"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "Acme : Impl|9: Kickoff|Billable|2026-10-12": [
+    "sppChanged",
+    null,
+    null
+   ]
+  }
+ },
+ {
+  "name": "resolved-mine-goes-to-spp",
+  "days": [
+   "2026-10-11",
+   "2026-10-12",
+   "2026-10-13",
+   "2026-10-14",
+   "2026-10-15",
+   "2026-10-16",
+   "2026-10-17"
+  ],
+  "spp": [
+   {
+    "project": "Acme : Impl",
+    "task": "9: Kickoff",
+    "time_type": "Billable",
+    "cells": {
+     "2026-10-12": {
+      "hours": 3,
+      "description": "d",
+      "note": "n"
+     }
+    }
+   }
+  ],
+  "local": [
+   {
+    "id": "e1",
+    "date": "2026-10-12",
+    "project": "Acme : Impl",
+    "task": "9: Kickoff",
+    "time_type": "Billable",
+    "hours": 2,
+    "description": "d",
+    "note": "n"
+   }
+  ],
+  "base": {
+   "Acme : Impl|9: Kickoff|Billable|2026-10-12": {
+    "hours": 2,
+    "description": "d",
+    "note": "n"
+   }
+  },
+  "resolved": {
+   "Acme : Impl|9: Kickoff|Billable|2026-10-12": {
+    "hours": 3,
+    "description": "d",
+    "note": "n"
+   }
+  },
+  "catalog": {
+   "updated": "x",
+   "source": "extension",
+   "time_type_ids": {
+    "Billable": "9",
+    "Non-Billable": "7"
+   },
+   "projects": [
+    {
+     "name": "Acme : Impl",
+     "id": "1:2",
+     "time_types": [
+      "Billable",
+      "Non-Billable"
+     ],
+     "tasks": [
+      {
+       "name": "9: Kickoff",
+       "id": "9",
+       "time_types": [
+        "Billable"
+       ]
+      },
+      {
+       "name": "2: Analysis",
+       "id": "10",
+       "time_types": [
+        "Non-Billable"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "Acme : Impl|9: Kickoff|Billable|2026-10-12": [
+    "toSpp",
+    null,
+    null
+   ]
+  }
+ },
+ {
+  "name": "resolved-stale-is-conflict-again",
+  "days": [
+   "2026-10-11",
+   "2026-10-12",
+   "2026-10-13",
+   "2026-10-14",
+   "2026-10-15",
+   "2026-10-16",
+   "2026-10-17"
+  ],
+  "spp": [
+   {
+    "project": "Acme : Impl",
+    "task": "9: Kickoff",
+    "time_type": "Billable",
+    "cells": {
+     "2026-10-12": {
+      "hours": 4,
+      "description": "d",
+      "note": "n"
+     }
+    }
+   }
+  ],
+  "local": [
+   {
+    "id": "e1",
+    "date": "2026-10-12",
+    "project": "Acme : Impl",
+    "task": "9: Kickoff",
+    "time_type": "Billable",
+    "hours": 2,
+    "description": "d",
+    "note": "n"
+   }
+  ],
+  "base": {
+   "Acme : Impl|9: Kickoff|Billable|2026-10-12": {
+    "hours": 2,
+    "description": "d",
+    "note": "n"
+   }
+  },
+  "resolved": {
+   "Acme : Impl|9: Kickoff|Billable|2026-10-12": {
+    "hours": 3,
+    "description": "d",
+    "note": "n"
+   }
+  },
+  "catalog": {
+   "updated": "x",
+   "source": "extension",
+   "time_type_ids": {
+    "Billable": "9",
+    "Non-Billable": "7"
+   },
+   "projects": [
+    {
+     "name": "Acme : Impl",
+     "id": "1:2",
+     "time_types": [
+      "Billable",
+      "Non-Billable"
+     ],
+     "tasks": [
+      {
+       "name": "9: Kickoff",
+       "id": "9",
+       "time_types": [
+        "Billable"
+       ]
+      },
+      {
+       "name": "2: Analysis",
+       "id": "10",
+       "time_types": [
+        "Non-Billable"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "Acme : Impl|9: Kickoff|Billable|2026-10-12": [
+    "sppChanged",
+    null,
+    null
+   ]
+  }
+ },
+ {
+  "name": "resolved-spp-same",
+  "days": [
+   "2026-10-11",
+   "2026-10-12",
+   "2026-10-13",
+   "2026-10-14",
+   "2026-10-15",
+   "2026-10-16",
+   "2026-10-17"
+  ],
+  "spp": [
+   {
+    "project": "Acme : Impl",
+    "task": "9: Kickoff",
+    "time_type": "Billable",
+    "cells": {
+     "2026-10-12": {
+      "hours": 3,
+      "description": "d",
+      "note": "n"
+     }
+    }
+   }
+  ],
+  "local": [
+   {
+    "id": "e1",
+    "date": "2026-10-12",
+    "project": "Acme : Impl",
+    "task": "9: Kickoff",
+    "time_type": "Billable",
+    "hours": 3,
+    "description": "d",
+    "note": "n"
+   }
+  ],
+  "base": {
+   "Acme : Impl|9: Kickoff|Billable|2026-10-12": {
+    "hours": 2,
+    "description": "d",
+    "note": "n"
+   }
+  },
+  "resolved": {
+   "Acme : Impl|9: Kickoff|Billable|2026-10-12": {
+    "hours": 3,
+    "description": "d",
+    "note": "n"
+   }
+  },
+  "catalog": {
+   "updated": "x",
+   "source": "extension",
+   "time_type_ids": {
+    "Billable": "9",
+    "Non-Billable": "7"
+   },
+   "projects": [
+    {
+     "name": "Acme : Impl",
+     "id": "1:2",
+     "time_types": [
+      "Billable",
+      "Non-Billable"
+     ],
+     "tasks": [
+      {
+       "name": "9: Kickoff",
+       "id": "9",
+       "time_types": [
+        "Billable"
+       ]
+      },
+      {
+       "name": "2: Analysis",
+       "id": "10",
+       "time_types": [
+        "Non-Billable"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "Acme : Impl|9: Kickoff|Billable|2026-10-12": [
+    "same",
+    null,
+    null
+   ]
+  }
+ },
+ {
+  "name": "resolved-spp-deleted-goes-to-spp",
+  "days": [
+   "2026-10-11",
+   "2026-10-12",
+   "2026-10-13",
+   "2026-10-14",
+   "2026-10-15",
+   "2026-10-16",
+   "2026-10-17"
+  ],
+  "spp": [
+   {
+    "project": "Acme : Impl",
+    "task": "9: Kickoff",
+    "time_type": "Billable",
+    "cells": {}
+   }
+  ],
+  "local": [
+   {
+    "id": "e1",
+    "date": "2026-10-12",
+    "project": "Acme : Impl",
+    "task": "9: Kickoff",
+    "time_type": "Billable",
+    "hours": 2,
+    "description": "d",
+    "note": "n"
+   }
+  ],
+  "base": {
+   "Acme : Impl|9: Kickoff|Billable|2026-10-12": {
+    "hours": 2,
+    "description": "d",
+    "note": "n"
+   }
+  },
+  "resolved": {
+   "Acme : Impl|9: Kickoff|Billable|2026-10-12": null
+  },
+  "catalog": {
+   "updated": "x",
+   "source": "extension",
+   "time_type_ids": {
+    "Billable": "9",
+    "Non-Billable": "7"
+   },
+   "projects": [
+    {
+     "name": "Acme : Impl",
+     "id": "1:2",
+     "time_types": [
+      "Billable",
+      "Non-Billable"
+     ],
+     "tasks": [
+      {
+       "name": "9: Kickoff",
+       "id": "9",
+       "time_types": [
+        "Billable"
+       ]
+      },
+      {
+       "name": "2: Analysis",
+       "id": "10",
+       "time_types": [
+        "Non-Billable"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "Acme : Impl|9: Kickoff|Billable|2026-10-12": [
+    "toSpp",
+    null,
+    null
+   ]
+  }
+ },
+ {
+  "name": "notes-missing-invalid",
+  "days": [
+   "2026-10-11",
+   "2026-10-12",
+   "2026-10-13",
+   "2026-10-14",
+   "2026-10-15",
+   "2026-10-16",
+   "2026-10-17"
+  ],
+  "spp": [],
+  "local": [
+   {
+    "id": "e1",
+    "date": "2026-10-12",
+    "project": "Acme : Impl",
+    "task": "9: Kickoff",
+    "time_type": "Billable",
+    "hours": 2,
+    "description": "d",
+    "note": ""
+   }
+  ],
+  "base": null,
+  "resolved": null,
+  "catalog": {
+   "updated": "x",
+   "source": "extension",
+   "time_type_ids": {
+    "Billable": "9",
+    "Non-Billable": "7"
+   },
+   "projects": [
+    {
+     "name": "Acme : Impl",
+     "id": "1:2",
+     "time_types": [
+      "Billable",
+      "Non-Billable"
+     ],
+     "tasks": [
+      {
+       "name": "9: Kickoff",
+       "id": "9",
+       "time_types": [
+        "Billable"
+       ]
+      },
+      {
+       "name": "2: Analysis",
+       "id": "10",
+       "time_types": [
+        "Non-Billable"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "Acme : Impl|9: Kickoff|Billable|2026-10-12": [
+    "invalid",
+    "notes",
+    "description and note are required"
+   ]
+  }
+ },
+ {
+  "name": "time-type-not-allowed-for-task",
+  "days": [
+   "2026-10-11",
+   "2026-10-12",
+   "2026-10-13",
+   "2026-10-14",
+   "2026-10-15",
+   "2026-10-16",
+   "2026-10-17"
+  ],
+  "spp": [],
+  "local": [
+   {
+    "id": "e1",
+    "date": "2026-10-12",
+    "project": "Acme : Impl",
+    "task": "9: Kickoff",
+    "time_type": "Billable",
+    "hours": 2,
+    "description": "d",
+    "note": "n"
+   }
+  ],
+  "base": null,
+  "resolved": null,
+  "catalog": {
+   "updated": "x",
+   "source": "extension",
+   "time_type_ids": {
+    "Billable": "9",
+    "Non-Billable": "7"
+   },
+   "projects": [
+    {
+     "name": "Acme : Impl",
+     "id": "1:2",
+     "time_types": [
+      "Billable",
+      "Non-Billable"
+     ],
+     "tasks": [
+      {
+       "name": "9: Kickoff",
+       "id": "9",
+       "time_types": [
+        "Non-Billable"
+       ]
+      },
+      {
+       "name": "2: Analysis",
+       "id": "10",
+       "time_types": [
+        "Non-Billable"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "Acme : Impl|9: Kickoff|Billable|2026-10-12": [
+    "invalid",
+    "time_type",
+    "time type Billable is not allowed for task 9: Kickoff"
+   ]
+  }
+ },
+ {
+  "name": "unknown-task-invalid",
+  "days": [
+   "2026-10-11",
+   "2026-10-12",
+   "2026-10-13",
+   "2026-10-14",
+   "2026-10-15",
+   "2026-10-16",
+   "2026-10-17"
+  ],
+  "spp": [],
+  "local": [
+   {
+    "id": "e1",
+    "date": "2026-10-12",
+    "project": "Acme : Impl",
+    "task": "99: Nope",
+    "time_type": "Billable",
+    "hours": 2,
+    "description": "d",
+    "note": "n"
+   }
+  ],
+  "base": null,
+  "resolved": null,
+  "catalog": {
+   "updated": "x",
+   "source": "extension",
+   "time_type_ids": {
+    "Billable": "9",
+    "Non-Billable": "7"
+   },
+   "projects": [
+    {
+     "name": "Acme : Impl",
+     "id": "1:2",
+     "time_types": [
+      "Billable",
+      "Non-Billable"
+     ],
+     "tasks": [
+      {
+       "name": "9: Kickoff",
+       "id": "9",
+       "time_types": [
+        "Billable"
+       ]
+      },
+      {
+       "name": "2: Analysis",
+       "id": "10",
+       "time_types": [
+        "Non-Billable"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "Acme : Impl|99: Nope|Billable|2026-10-12": [
+    "invalid",
+    "unknown_line",
+    "not in your project list"
+   ]
+  }
+ },
+ {
+  "name": "deletion-skips-checks",
+  "days": [
+   "2026-10-11",
+   "2026-10-12",
+   "2026-10-13",
+   "2026-10-14",
+   "2026-10-15",
+   "2026-10-16",
+   "2026-10-17"
+  ],
+  "spp": [
+   {
+    "project": "Acme : Impl",
+    "task": "9: Kickoff",
+    "time_type": "Billable",
+    "cells": {
+     "2026-10-12": {
+      "hours": 2,
+      "description": "d",
+      "note": "n"
+     }
+    }
+   }
+  ],
+  "local": [],
+  "base": {
+   "Acme : Impl|9: Kickoff|Billable|2026-10-12": {
+    "hours": 2,
+    "description": "d",
+    "note": "n"
+   }
+  },
+  "resolved": null,
+  "catalog": {
+   "updated": "x",
+   "source": "extension",
+   "time_type_ids": {
+    "Billable": "9",
+    "Non-Billable": "7"
+   },
+   "projects": [
+    {
+     "name": "Example Co : Other",
+     "id": "3:4",
+     "time_types": [
+      "Billable"
+     ],
+     "tasks": [
+      {
+       "name": "9: Kickoff",
+       "id": "11",
+       "time_types": [
+        "Billable"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "Acme : Impl|9: Kickoff|Billable|2026-10-12": [
+    "toSpp",
+    null,
+    null
+   ]
+  }
+ },
+ {
+  "name": "same-unknown-project-stays-same",
+  "days": [
+   "2026-10-11",
+   "2026-10-12",
+   "2026-10-13",
+   "2026-10-14",
+   "2026-10-15",
+   "2026-10-16",
+   "2026-10-17"
+  ],
+  "spp": [
+   {
+    "project": "Acme : Impl",
+    "task": "9: Kickoff",
+    "time_type": "Billable",
+    "cells": {
+     "2026-10-12": {
+      "hours": 2,
+      "description": "d",
+      "note": "n"
+     }
+    }
+   }
+  ],
+  "local": [
+   {
+    "id": "e1",
+    "date": "2026-10-12",
+    "project": "Acme : Impl",
+    "task": "9: Kickoff",
+    "time_type": "Billable",
+    "hours": 2,
+    "description": "d",
+    "note": "n"
+   }
+  ],
+  "base": {
+   "Acme : Impl|9: Kickoff|Billable|2026-10-12": {
+    "hours": 2,
+    "description": "d",
+    "note": "n"
+   }
+  },
+  "resolved": null,
+  "catalog": {
+   "updated": "x",
+   "source": "extension",
+   "time_type_ids": {
+    "Billable": "9",
+    "Non-Billable": "7"
+   },
+   "projects": [
+    {
+     "name": "Example Co : Other",
+     "id": "3:4",
+     "time_types": [
+      "Billable"
+     ],
+     "tasks": [
+      {
+       "name": "9: Kickoff",
+       "id": "11",
+       "time_types": [
+        "Billable"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "Acme : Impl|9: Kickoff|Billable|2026-10-12": [
+    "same",
+    null,
+    null
+   ]
+  }
+ },
+ {
+  "name": "duplicate-lines-invalid",
+  "days": [
+   "2026-10-11",
+   "2026-10-12",
+   "2026-10-13",
+   "2026-10-14",
+   "2026-10-15",
+   "2026-10-16",
+   "2026-10-17"
+  ],
+  "spp": [
+   {
+    "project": "Acme : Impl",
+    "task": "9: Kickoff",
+    "time_type": "Billable",
+    "cells": {
+     "2026-10-12": {
+      "hours": 1,
+      "description": "d",
+      "note": "n"
+     }
+    }
+   },
+   {
+    "project": "Acme : Impl",
+    "task": "9: Kickoff",
+    "time_type": "Billable",
+    "cells": {
+     "2026-10-12": {
+      "hours": 1,
+      "description": "d",
+      "note": "n"
+     }
+    }
+   }
+  ],
+  "local": [],
+  "base": null,
+  "resolved": null,
+  "catalog": {
+   "updated": "x",
+   "source": "extension",
+   "time_type_ids": {
+    "Billable": "9",
+    "Non-Billable": "7"
+   },
+   "projects": [
+    {
+     "name": "Acme : Impl",
+     "id": "1:2",
+     "time_types": [
+      "Billable",
+      "Non-Billable"
+     ],
+     "tasks": [
+      {
+       "name": "9: Kickoff",
+       "id": "9",
+       "time_types": [
+        "Billable"
+       ]
+      },
+      {
+       "name": "2: Analysis",
+       "id": "10",
+       "time_types": [
+        "Non-Billable"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "Acme : Impl|9: Kickoff|Billable|2026-10-12": [
+    "invalid",
+    "duplicate",
+    "duplicate SPP lines"
+   ]
+  }
+ },
+ {
+  "name": "no-catalog-no-checks",
+  "days": [
+   "2026-10-11",
+   "2026-10-12",
+   "2026-10-13",
+   "2026-10-14",
+   "2026-10-15",
+   "2026-10-16",
+   "2026-10-17"
+  ],
+  "spp": [],
+  "local": [
+   {
+    "id": "e1",
+    "date": "2026-10-12",
+    "project": "Acme : Impl",
+    "task": "9: Kickoff",
+    "time_type": "Billable",
+    "hours": 2,
+    "description": "d",
+    "note": "n"
+   }
+  ],
+  "base": null,
+  "resolved": null,
+  "catalog": null,
+  "expect": {
+   "Acme : Impl|9: Kickoff|Billable|2026-10-12": [
+    "toSpp",
+    null,
+    null
+   ]
+  }
+ }
+]

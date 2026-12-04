@@ -1,6 +1,7 @@
 // Sync plan, one direction: the local timelog goes to SPP. A cell SPP changed since the last
-// Sync (the base) is "sppChanged" and needs one decision for the whole week: overwrite or keep.
-import type { BaseWeek, Cell, CellPlan, LocalEntry, SppWeek, Write } from "./types";
+// Sync (the base) is "sppChanged" and blocks Sync until the agent resolves it (timelog resolve).
+// cli/timelog_plan.py mirrors these rules; tests/fixtures/plan-cases.json keeps them equal.
+import type { BaseWeek, Catalog, Cell, CellPlan, LocalEntry, Problem, Resolved, SppWeek, Write } from "./types";
 
 const SEP = "\u001f";
 
@@ -41,7 +42,21 @@ function group<T>(items: [string, T][]): Map<string, T[]> {
   return m;
 }
 
-export function plan(spp: SppWeek, local: LocalEntry[], base: BaseWeek | null): CellPlan[] {
+/** Only for cells Sync would write: names that are not in projects.json (when it has projects). */
+function catalogProblem(catalog: Catalog | null | undefined, m: Meta): [Problem, string] | null {
+  if (!catalog?.projects?.length) return null;
+  const task = catalog.projects.find((p) => p.name === m.project)?.tasks.find((t) => t.name === m.task);
+  if (!task) return ["unknown_line", "not in your project list"];
+  if (!task.time_types.includes(m.timeType)) return ["time_type", `time type ${m.timeType} is not allowed for task ${m.task}`];
+  return null;
+}
+
+export function plan(
+  spp: SppWeek,
+  local: LocalEntry[],
+  base: BaseWeek | null,
+  extra: { resolved?: Resolved; catalog?: Catalog | null } = {},
+): CellPlan[] {
   const days = new Set(spp.days);
   // Identical lines count as duplicates only if more than one holds hours: an empty copy has
   // nothing that could be lost or mixed up, so its key works like a single line.
@@ -58,55 +73,50 @@ export function plan(spp: SppWeek, local: LocalEntry[], base: BaseWeek | null): 
     local.filter((e) => days.has(e.date)).map((e) => [cellKey(e.project, e.task, e.time_type, e.date), { hours: e.hours, description: e.description, note: e.note }] as [string, Cell]),
   );
   const baseCells = base?.cells ?? {};
+  const resolved = extra.resolved ?? {};
 
   const keys = new Set([...sppCells.keys(), ...localCells.keys(), ...Object.keys(baseCells).filter((k) => days.has(metaOf(k).date))]);
   const plans: CellPlan[] = [...keys].map((key) => {
     const meta = metaOf(key);
     const s = sppCells.has(key) ? merge(sppCells.get(key)!) : null;
     const l = localCells.has(key) ? merge(localCells.get(key)!) : null;
-    const b = baseCells[key] ?? null;
-    let state: CellPlan["state"];
-    let reason: string | undefined;
-    if (dupLines.has(lineOf(meta))) [state, reason] = ["invalid", "duplicate SPP lines"];
+    // A resolve record the user made while SPP still holds that value: it is the new base.
+    const b = key in resolved && equal(resolved[key], s) ? resolved[key] : baseCells[key] ?? null;
+    let state: CellPlan["state"] = "invalid";
+    let problem: [Problem, string] | null = null;
+    if (dupLines.has(lineOf(meta))) problem = ["duplicate", "duplicate SPP lines"];
     else if (equal(s, l)) state = "same";
     else if (equal(s, b)) state = "toSpp";
     else state = "sppChanged";
-    if (state === "toSpp" && l && (!l.description.trim() || !l.note.trim())) [state, reason] = ["invalid", "description and note are required"];
-    return { key, ...meta, state, ...(reason ? { reason } : {}), spp: s, local: l, base: b };
+    if (!problem && state === "toSpp" && l) {
+      if (!l.description.trim() || !l.note.trim()) problem = ["notes", "description and note are required"];
+      else problem = catalogProblem(extra.catalog, meta);
+    }
+    if (problem) return { key, ...meta, state: "invalid", problem: problem[0], reason: problem[1], spp: s, local: l, base: b };
+    return { key, ...meta, state, spp: s, local: l, base: b };
   });
   return plans.sort((x, y) => (x.key < y.key ? -1 : x.key > y.key ? 1 : 0));
 }
 
-/** decision: what to do with the cells SPP changed since the last Sync (required when there are any). */
-export function resolve(
-  plans: CellPlan[],
-  decision: "overwrite" | "keep" | null,
-  local: LocalEntry[],
-  newId: () => string,
-): { writes: Write[]; localWeek: LocalEntry[] } {
-  const writes: Write[] = [];
-  const replace = new Map<string, LocalEntry | null>();
-  if (!decision && plans.some((p) => p.state === "sppChanged")) throw new Error("SPP changed since the last Sync: decide first");
+/** Sync writes exactly the cells going to SPP, with the timelog's value (null clears the cell). */
+export function writesOf(plans: CellPlan[]): Write[] {
+  return plans
+    .filter((p) => p.state === "toSpp")
+    .map((p) => ({ project: p.project, task: p.task, timeType: p.timeType, date: p.date, value: p.local }));
+}
 
+/** The base after a load: where SPP and the timelog agree, that value is what a Sync would
+ *  record; elsewhere the effective base (resolve records included). null = nothing changed. */
+export function settle(plans: CellPlan[], base: BaseWeek | null, weekStart: string, now: string): BaseWeek | null {
+  const cells: Record<string, Cell> = {};
   for (const p of plans) {
-    const changed = p.state === "sppChanged";
-    if (p.state === "toSpp" || (changed && decision === "overwrite")) {
-      writes.push({ project: p.project, task: p.task, timeType: p.timeType, date: p.date, value: p.local });
-    } else if (changed && decision === "keep") {
-      replace.set(
-        p.key,
-        p.spp && { id: newId(), date: p.date, project: p.project, task: p.task, time_type: p.timeType, ...p.spp },
-      );
-    }
+    const c = p.state === "same" ? p.spp : p.base;
+    if (c) cells[p.key] = c;
   }
-
-  const localWeek: LocalEntry[] = [];
-  for (const e of local) {
-    const key = cellKey(e.project, e.task, e.time_type, e.date);
-    if (!replace.has(key)) localWeek.push(e);
-  }
-  for (const e of replace.values()) if (e) localWeek.push(e);
-  return { writes, localWeek };
+  const old = base?.cells ?? {};
+  const keys = new Set([...Object.keys(cells), ...Object.keys(old)]);
+  if ([...keys].every((k) => equal(cells[k] ?? null, old[k] ?? null))) return null;
+  return { week_start: weekStart, synced_at: base?.synced_at ?? now, cells };
 }
 
 /** The SPP side of a week as the base for the next plan. */

@@ -1,6 +1,6 @@
 // Side panel: the open SPP week next to entries.csv, and one Sync button. Never submits.
 import { useEffect, useRef, useState } from "preact/hooks";
-import { baseOf, cellKey, plan, resolve, round2 } from "../core/plan";
+import { baseOf, cellKey, plan, round2, writesOf } from "../core/plan";
 import type { Holiday } from "../core/holidays";
 import type { LineRef } from "../core/lines";
 import type { Meeting } from "../core/meetings";
@@ -615,7 +615,7 @@ export function App({ api }: { api: Api }) {
         setErrors(["SPP changed since the panel loaded (or the page is still reloading). Check the grid and Sync again."]);
         return;
       }
-      const { writes, localWeek } = resolve(data.plans, decision, data.entries, newId);
+      const { writes, localWeek } = { writes: writesOf(data.plans), localWeek: data.entries }; // Task 6 rewrites Sync
       const now = writes;
       logStep(`Sync: ${writes.length} cell(s) to save, ${newLines(writes, data.week)} new line(s), ${data.week.emptyRows.length} empty row(s) in SPP.`);
       let week = data.week;
