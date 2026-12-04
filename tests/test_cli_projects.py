@@ -52,3 +52,13 @@ def test_alias_and_edit_checked_against_catalog(capsys):
     eid = s.read_entries()[0].id
     assert run(capsys, "edit", eid, "--task", "14: Tools")[0] == 2
     assert run(capsys, "edit", eid, "--task", "13: Config")[0] == 0
+
+
+def test_time_type_checked_per_task(capsys):
+    s.write_projects({**CATALOG, "projects": [
+        {"name": "Acme : Impl", "id": "1:2", "time_types": ["Billable", "Non-Billable"],
+         "tasks": [{"name": "9: Kickoff", "id": "9", "time_types": ["Billable"]},
+                   {"name": "13: Config", "id": "13", "time_types": ["Non-Billable"]}]}]})
+    code, _, err = add(capsys, "Acme : Impl", "9: Kickoff", "Non-Billable")
+    assert code == 2 and "time type Non-Billable is not allowed for task 9: Kickoff" in err
+    assert add(capsys, "Acme : Impl", "13: Config", "Non-Billable")[0] == 0

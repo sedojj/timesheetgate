@@ -124,6 +124,26 @@ def write_state(state: dict) -> None:
     _write_json(home() / "spp-state.json", state)
 
 
+# ── spp/<week start>.json (what SPP held when the panel last read it) and resolved.json ──
+def read_snapshot(start: date) -> dict | None:
+    return _read_json(home() / "spp" / f"{start.isoformat()}.json", None)
+
+
+def list_snapshots() -> list[dict]:
+    folder = home() / "spp"
+    return [json.loads(f.read_text(encoding="utf-8")) for f in sorted(folder.glob("*.json"))] if folder.is_dir() else []
+
+
+def read_resolved() -> dict:
+    """Per week start, per cell key: SPP's cell the user has seen (timelog resolve). The panel
+    folds a record into spp-state.json when it next loads that week."""
+    return _read_json(home() / "resolved.json", {})
+
+
+def write_resolved(d: dict) -> None:
+    _write_json(home() / "resolved.json", {w: cells for w, cells in d.items() if cells})
+
+
 # ── calendar/ (written by the extension) and calendar/used.json ──
 def read_calendar(day: date) -> dict | None:
     """The calendar file of the SPP week (Sunday to Saturday) that holds `day`."""

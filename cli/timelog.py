@@ -10,10 +10,11 @@ import json
 import os
 import sys
 from dataclasses import asdict, replace
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import timelog_plan as tp  # noqa: E402
 import timelog_store as s  # noqa: E402
 
 LINE_FIELDS = ("project", "task", "time_type")
@@ -45,9 +46,13 @@ def check_catalog(catalog: dict, project: str | None, task: str | None, time_typ
     p = projects.get(project)
     if p is None:
         raise ValueError(f"unknown project: {project} (run `projects` for the list)")
-    if task and task not in {t["name"] for t in p.get("tasks", [])}:
+    t = next((t for t in p.get("tasks", []) if t["name"] == task), None)
+    if task and t is None:
         raise ValueError(f"unknown task for {project}: {task} (run `projects` for the list)")
-    if time_type and time_type not in p.get("time_types", []):
+    if time_type and t is not None and "time_types" in t:  # each task allows its own time types
+        if time_type not in t["time_types"]:
+            raise ValueError(f"time type {time_type} is not allowed for task {task}")
+    elif time_type and time_type not in p.get("time_types", []):
         raise ValueError(f"time type {time_type} is not allowed for {project}")
 
 
@@ -201,6 +206,74 @@ def cmd_week(a) -> None:
     print(week_table(s.read_entries(), s.week_range(d)[0], s.read_config()))
 
 
+# ── spp / resolve: what SPP holds, and settling conflicts ──
+def _week_plans(snapshot: dict, resolved: dict | None = None) -> list[dict]:
+    """The week's cells with their states, as the panel computes them."""
+    base = s.read_state().get(str(snapshot["timesheet_id"]), {}).get("cells")
+    if resolved is None:
+        resolved = s.read_resolved().get(snapshot["week_start"], {})
+    return tp.plan(snapshot, s.read_entries(), base, resolved, s.read_projects())
+
+
+def _with_keys(plans: list[dict]) -> list[dict]:
+    ids: dict[str, list[str]] = {}
+    for e in s.read_entries():
+        ids.setdefault(tp.cell_key(e.project, e.task, e.time_type, e.date), []).append(e.id)
+    return [{**p, "short": tp.short_key(p["key"]), "ids": ids.get(p["key"], [])} for p in plans]
+
+
+def _cell_text(c: dict | None) -> str:
+    return f'{_num(c["hours"])} h "{c["description"]} / {c["note"]}"' if c else "none"
+
+
+def cmd_spp(a) -> None:
+    start = s.week_range(s.parse_date(a.week or a.date or "today"))[0]
+    snapshot = s.read_snapshot(start)
+    if snapshot is None:
+        raise ValueError(f"no SPP copy of the week of {start}: open that week in SPP with the Timesheetgate panel")
+    cells = [p for p in _with_keys(_week_plans(snapshot)) if p["state"] != "same"]
+    if a.json:
+        return _print(cells)
+    read_at = snapshot["read_at"]
+    age = datetime.now(timezone.utc) - s._iso(read_at)
+    print(f"SPP as read at {read_at}" + (" — older than an hour: open this week in SPP with the panel to refresh"
+                                         if age > timedelta(hours=1) else ""))
+    if not cells:
+        return print("Nothing to do: SPP and the timelog match.")
+    for p in cells:
+        print(f'{p["short"]}  {p["state"]:<10} {p["date"]}  {p["project"]} / {p["task"]} / {p["time_type"]}'
+              + (f'  ({p["reason"]})' if p["reason"] else ""))
+        print(f'        SPP {_cell_text(p["spp"])} · timelog {_cell_text(p["local"])} · last Sync {_cell_text(p["base"])}'
+              + (f' · ids {", ".join(p["ids"])}' if p["ids"] else ""))
+
+
+def cmd_resolve(a) -> None:
+    found = [(snap, p) for snap in s.list_snapshots() for p in _week_plans(snap) if tp.short_key(p["key"]) == a.key]
+    if not found:
+        raise ValueError(f"no cell {a.key}; run `timelog spp`")
+    if len(found) > 1:
+        raise ValueError(f"ambiguous key {a.key}; run `timelog spp --json` and pick by date")
+    snap, p = found[0]
+    if p["state"] != "sppChanged":
+        raise ValueError(f'cell {a.key} is {p["state"]}, not a conflict')
+    resolved = s.read_resolved()
+    week = {**resolved.get(snap["week_start"], {}), p["key"]: p["spp"]}
+    if a.mine:
+        after = next(x for x in _week_plans(snap, week) if x["key"] == p["key"])
+        if after["state"] == "invalid":
+            raise ValueError(f'cannot keep yours: {after["reason"]}')
+    else:  # take SPP's: its value replaces the cell's entries
+        entries = [e for e in s.read_entries() if tp.cell_key(e.project, e.task, e.time_type, e.date) != p["key"]]
+        if p["spp"]:
+            c = p["spp"]
+            entries.append(s.Entry(s.new_id(), p["date"], p["project"], p["task"], p["time_type"],
+                                   c["hours"], c["description"], c["note"]))
+        s.write_entries(entries)
+    resolved[snap["week_start"]] = week
+    s.write_resolved(resolved)
+    _print(next(x for x in _with_keys(_week_plans(snap)) if x["key"] == p["key"]))
+
+
 # ── parser ────────────────────────────────────────────────
 def _line_args(p, required: bool) -> None:
     p.add_argument("--alias")
@@ -256,6 +329,19 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("week", help="hours per line and day, missing hours")
     p.add_argument("--date", default="today")
     p.set_defaults(func=cmd_week)
+
+    p = sub.add_parser("spp", help="cells where SPP and the timelog differ (from the panel's copy of SPP)")
+    p.add_argument("--week")
+    p.add_argument("--date")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_spp)
+
+    p = sub.add_parser("resolve", help="settle a conflict: take SPP's value, or keep the timelog's")
+    p.add_argument("key")
+    side = p.add_mutually_exclusive_group(required=True)
+    side.add_argument("--spp", action="store_true")
+    side.add_argument("--mine", action="store_true")
+    p.set_defaults(func=cmd_resolve)
 
     return parser
 
