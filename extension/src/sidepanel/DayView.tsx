@@ -1,5 +1,5 @@
-// One day under the grid: its public holiday and its meetings. Meetings can be added (or
-// dragged onto a line); used ones show the line they went to.
+// One day under the grid: its public holiday and its meetings, read-only (agents turn meetings
+// into hours with `timelog add --meeting`); used ones show the line they went to.
 import { useState } from "preact/hooks";
 import type { Holiday } from "../core/holidays";
 import type { Meeting } from "../core/meetings";
@@ -15,12 +15,7 @@ const time = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: 
 export function DayView(props: {
   date: string;
   holiday: Holiday | undefined;
-  holidayTip: string;
-  canEnterHoliday: boolean;
   meetings: Meeting[];
-  onEnterHoliday(): void;
-  onAdd(m: Meeting): void;
-  onDragStart(m: Meeting): void;
 }) {
   const [only, setOnly] = useState(() => localStorage.getItem(ONLY_KEY) === "1");
   const setOnlyAccepted = (on: boolean) => {
@@ -37,7 +32,6 @@ export function DayView(props: {
       <div class="day-head">
         <span>
           <b>{title}</b>
-          {props.meetings.length > 0 && <small> — drag a meeting onto a line, or click Add</small>}
         </span>
         {props.meetings.length > 0 && (
           <label class="option only-accepted">
@@ -49,11 +43,8 @@ export function DayView(props: {
       {props.holiday && (
         <div class="meet holiday">
           <span>
-            {props.holiday.flag}🎉 <b>Public holiday</b>
+            {props.holiday.flag}🎉 <b>Public holiday {props.holiday.country}</b>
             <small>{props.holiday.title}</small>
-          </span>
-          <span class="tip" data-tip={props.holidayTip}>
-            <button disabled={!props.canEnterHoliday} onClick={props.onEnterHoliday}>Enter 8 h</button>
           </span>
         </div>
       )}
@@ -66,9 +57,8 @@ export function DayView(props: {
             </div>
           );
         return (
-          <div class="meet" draggable onDragStart={() => props.onDragStart(m)}>
-            <span><span class="grip">⠿</span><b>{m.title}</b><small>{info}</small></span>
-            <button onClick={() => props.onAdd(m)}>Add</button>
+          <div class="meet">
+            <span><b>{m.title}</b><small>{info}</small></span>
           </div>
         );
       })}

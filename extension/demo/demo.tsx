@@ -73,7 +73,7 @@ const api: Api = {
       ok: true, entries: ENTRIES.filter((e) => e.date >= DAYS[0] && e.date <= DAYS[6]), base, projects: CATALOG, stamp: "1",
       aliases: { pto: { project: OFF, task: "1: PTO", time_type: "Non-Billable" }, holiday: { project: OFF, task: "2: Company Holiday", time_type: "Non-Billable" } },
       holidays: [{ date: "2026-11-17", title: "Struggle for Freedom and Democracy Day", country: "CZ", flag: "🇨🇿" }],
-      meetings: MEETINGS, last_notes: { [[IMPL, "13: Configuration", "Billable"].join(SEP)]: "Data load configuration" }, hour_step: 0.5,
+      meetings: MEETINGS,
     };
     return msg.cmd === "stamp" ? { ok: true, stamp: "1" } : { ok: true };
   },
