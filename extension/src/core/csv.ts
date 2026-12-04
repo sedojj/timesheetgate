@@ -1,4 +1,4 @@
-// RFC 4180 CSV, written the way Python's csv module writes it (\r\n, minimal quoting).
+// RFC 4180 CSV as Python's csv module writes it (\r\n, minimal quoting); the panel only reads it.
 
 export function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
@@ -20,10 +20,4 @@ export function parseCsv(text: string): string[][] {
   }
   if (field || row.length) row.push(field), rows.push(row);
   return rows;
-}
-
-const quote = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-
-export function formatCsv(rows: string[][]): string {
-  return rows.map((r) => r.map(quote).join(",") + "\r\n").join("");
 }

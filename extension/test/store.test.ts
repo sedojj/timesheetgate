@@ -1,7 +1,7 @@
 // The data-folder store: same files and rules as cli/timelog_store.py and the old native host
 // (cases ported from tests/test_host.py).
 import { describe, expect, test } from "vitest";
-import { formatCsv, parseCsv } from "../src/core/csv";
+import { parseCsv } from "../src/core/csv";
 import { type Dir, handle } from "../src/core/store";
 
 /** In-memory folder; the stamp changes on every write, like mtime + size. */
@@ -30,116 +30,16 @@ const ids = async (dir: Dir) => ((await handle(dir, { cmd: "week", start: "2026-
   .map((e: any) => e.id);
 
 describe("csv", () => {
-  test("round-trips quotes, commas, newlines and diacritics like Python's csv module", () => {
-    const rows = [["id", "description"], ["a1", 'a, "b"\nc'], ["a2", "čeština — ok"], ["a3", ""]];
-    const text = formatCsv(rows);
-    expect(text).toBe('id,description\r\na1,"a, ""b""\nc"\r\na2,čeština — ok\r\na3,\r\n');
-    expect(parseCsv(text)).toEqual(rows);
-  });
-
   test("reads \\n line endings and a missing final newline", () => {
     expect(parseCsv('a,b\n1,"x\r\ny"\n2,z')).toEqual([["a", "b"], ["1", "x\r\ny"], ["2", "z"]]);
   });
 });
 
 describe("entries.csv format", () => {
-  test("written exactly as Python writes it: header, float hours, \\r\\n", async () => {
-    const dir = memDir();
-    const r = await handle(dir, { cmd: "set_cell", date: "2026-10-12", project: "P", task: "T", time_type: "Y",
-      hours: 2, description: " d ", note: "n", expected_ids: [] });
-    expect(r.ok).toBe(true);
-    expect(r.entry.id).toMatch(/^[0-9a-f]{8}$/);
-    expect(dir.files["entries.csv"]).toBe(`${HEADER}${r.entry.id},2026-10-12,P,T,Y,2.0,d,n\r\n`);
-  });
-
   test("reads Python's file, any number format for hours", async () => {
     const dir = memDir({ "entries.csv": HEADER + "a1,2026-10-12,P,T,Y,2.5,d,n\r\na2,2026-10-13,P,T,Y,3,d,n\r\n" });
     const r = await handle(dir, { cmd: "week", start: "2026-10-11", timesheet_id: 1 });
     expect(r.entries.map((e: any) => e.hours)).toEqual([2.5, 3]);
-  });
-});
-
-describe("save_week", () => {
-  test("replaces only that week and stores the base", async () => {
-    const dir = memDir({ "entries.csv": HEADER + row("o1", "2026-10-10") + row("o2", "2026-10-12") });
-    const base = { week_start: "2026-10-11", synced_at: "x", cells: { k: { hours: 2, description: "d", note: "n" } } };
-    const r = await handle(dir, { cmd: "save_week", start: "2026-10-11", timesheet_id: 126795,
-      entries: [entry("n1", "2026-10-13", { hours: 2 })], base, loaded_ids: ["o2"] });
-    expect(r).toEqual({ ok: true });
-    expect(await ids(dir)).toEqual(["o1", "n1"]);
-    expect(JSON.parse(dir.files["spp-state.json"])["126795"]).toEqual(base);
-  });
-
-  test("an invalid entry writes nothing", async () => {
-    const dir = memDir({ "entries.csv": HEADER + row("o2", "2026-10-12") });
-    const r = await handle(dir, { cmd: "save_week", start: "2026-10-11", timesheet_id: 1,
-      entries: [entry("n1", "2026-10-13", { hours: 0 })], base: {}, loaded_ids: ["o2"] });
-    expect(r.ok).toBe(false);
-    expect(r.error).toContain("hours");
-    expect(await ids(dir)).toEqual(["o2"]);
-    expect(dir.files["spp-state.json"]).toBeUndefined();
-  });
-
-  test("refuses when entries.csv changed meanwhile", async () => {
-    const dir = memDir({ "entries.csv": HEADER + row("o2", "2026-10-12") + row("cli", "2026-10-13") });
-    const r = await handle(dir, { cmd: "save_week", start: "2026-10-11", timesheet_id: 1, entries: [], base: {},
-      loaded_ids: ["o2"] });
-    expect(r).toEqual({ ok: false, error: "entries.csv changed since the panel loaded; reload the panel" });
-    expect(await ids(dir)).toEqual(["o2", "cli"]);
-  });
-
-  test("accepts cells imported from SPP without description or note", async () => {
-    const dir = memDir();
-    const r = await handle(dir, { cmd: "save_week", start: "2026-10-11", timesheet_id: 1,
-      entries: [entry("n1", "2026-10-13", { hours: 1.5, description: "", note: "" })], base: {}, loaded_ids: [] });
-    expect(r).toEqual({ ok: true });
-    expect((await handle(dir, { cmd: "week", start: "2026-10-11", timesheet_id: 1 })).entries[0].note).toBe("");
-  });
-});
-
-const KEY = { date: "2026-10-12", project: "P", task: "T", time_type: "Y" };
-
-describe("set_cell", () => {
-  test("replaces that cell's entries", async () => {
-    const dir = memDir({ "entries.csv": HEADER + row("a", "2026-10-12") + row("b", "2026-10-12") + row("o", "2026-10-13") });
-    const r = await handle(dir, { cmd: "set_cell", ...KEY, hours: 2.5, description: "new", note: "nn", expected_ids: ["b", "a"] });
-    expect(r.ok).toBe(true);
-    const week = (await handle(dir, { cmd: "week", start: "2026-10-11", timesheet_id: 1 })).entries;
-    expect(week.map((e: any) => e.date).sort()).toEqual(["2026-10-12", "2026-10-13"]);
-    const fresh = week.find((e: any) => e.date === "2026-10-12");
-    expect([fresh.hours, fresh.description, fresh.note, fresh.id]).toEqual([2.5, "new", "nn", r.entry.id]);
-  });
-
-  test("creates and removes", async () => {
-    const dir = memDir();
-    const r = await handle(dir, { cmd: "set_cell", ...KEY, hours: 1, description: "d", note: "n", expected_ids: [] });
-    expect(r.ok).toBe(true);
-    const gone = await handle(dir, { cmd: "set_cell", ...KEY, hours: null, description: "", note: "", expected_ids: [r.entry.id] });
-    expect(gone).toEqual({ ok: true, entry: null });
-    expect(await ids(dir)).toEqual([]);
-  });
-
-  test("checks the rules: note, hour step from config.json, catalog", async () => {
-    const dir = memDir();
-    for (const [bad, text] of [[{ note: "" }, "description and note are required"], [{ hours: 0.25 }, "multiple of 0.5"]] as const) {
-      const r = await handle(dir, { cmd: "set_cell", ...KEY, hours: 1, description: "d", note: "n", expected_ids: [], ...bad });
-      expect(r.ok).toBe(false);
-      expect(r.error).toContain(text);
-    }
-    dir.files["config.json"] = JSON.stringify({ hour_step: 0.25 });
-    expect((await handle(dir, { cmd: "set_cell", ...KEY, hours: 0.25, description: "d", note: "n", expected_ids: [] })).ok).toBe(true);
-    dir.files["projects.json"] = JSON.stringify({ updated: "x", source: "extension", time_type_ids: {},
-      projects: [{ name: "Q", id: "1:2", time_types: ["Y"], tasks: [{ name: "T", id: "9" }] }] });
-    const r = await handle(dir, { cmd: "set_cell", ...KEY, date: "2026-10-13", hours: 1, description: "d", note: "n", expected_ids: [] });
-    expect(r.ok).toBe(false);
-    expect(r.error).toContain("unknown project: P");
-  });
-
-  test("refuses when the cell changed meanwhile", async () => {
-    const dir = memDir({ "entries.csv": HEADER + row("a", "2026-10-12") });
-    const r = await handle(dir, { cmd: "set_cell", ...KEY, hours: 1, description: "d", note: "n", expected_ids: [] });
-    expect(r).toEqual({ ok: false, error: "this entry changed in entries.csv meanwhile; check the panel and try again" });
-    expect(await ids(dir)).toEqual(["a"]);
   });
 });
 
@@ -170,7 +70,7 @@ describe("week, stamp, save_projects", () => {
     expect(r.holidays.map((h: any) => [h.date, h.country])).toEqual([["2026-11-17", "CZ"]]);
   });
 
-  test("the week reply carries the week's meetings, last notes and hour step", async () => {
+  test("the week reply carries the week's meetings, rounded to the hour step", async () => {
     const dir = memDir({
       "entries.csv": HEADER + "a,2026-10-05,P,T,Y,1.0,d,old\r\n" + "b,2026-11-10,P,T,Y,1.0,d,newest\r\n" + "c,2026-11-11,P,T,Y,1.0,d,\r\n",
       "config.json": JSON.stringify({ hour_step: 0.25 }),
@@ -179,48 +79,16 @@ describe("week, stamp, save_projects", () => {
     });
     const r = await handle(dir, { cmd: "week", start: "2026-11-15", timesheet_id: 1 });
     expect(r.meetings.map((m: any) => [m.id, m.hours])).toEqual([["m1", 0.5]]);
-    expect(r.last_notes).toEqual({ ["P\u001fT\u001fY"]: "newest" }); // latest non-empty note, any week
-    expect(r.hour_step).toBe(0.25);
-  });
-
-  test("set_cell with a meeting records it; a refused set_cell records nothing", async () => {
-    const dir = memDir({ "entries.csv": HEADER + row("a", "2026-10-12") });
-    const stale = await handle(dir, { cmd: "set_cell", ...KEY, hours: 2, description: "d", note: "n", expected_ids: [],
-      meeting: { id: "m1", date: "2026-10-12" } });
-    expect(stale.ok).toBe(false);
-    expect(dir.files["calendar/used.json"]).toBeUndefined();
-    const r = await handle(dir, { cmd: "set_cell", ...KEY, hours: 2, description: "d", note: "n", expected_ids: ["a"],
-      meeting: { id: "m1", date: "2026-10-12" } });
-    expect(r.ok).toBe(true);
-    expect(JSON.parse(dir.files["calendar/used.json"])).toEqual({ "m1|2026-10-12": { project: "P", task: "T", time_type: "Y" } });
-  });
-
-  test("emptying a cell removes its meeting record, so new hours there do not bring it back", async () => {
-    const dir = memDir();
-    const r = await handle(dir, { cmd: "set_cell", ...KEY, hours: 1, description: "d", note: "n", expected_ids: [],
-      meeting: { id: "m1", date: KEY.date } });
-    await handle(dir, { cmd: "set_cell", ...KEY, hours: null, description: "", note: "", expected_ids: [r.entry.id] });
-    expect(JSON.parse(dir.files["calendar/used.json"])).toEqual({});
-    const again = await handle(dir, { cmd: "set_cell", ...KEY, hours: 2, description: "typed", note: "n", expected_ids: [] });
-    expect(again.ok).toBe(true);
-    expect(JSON.parse(dir.files["calendar/used.json"])).toEqual({});
-  });
-
-  test("Sync that empties a cell (Keep SPP's) removes its meeting record too", async () => {
-    const dir = memDir();
-    const r = await handle(dir, { cmd: "set_cell", ...KEY, hours: 1, description: "d", note: "n", expected_ids: [],
-      meeting: { id: "m1", date: KEY.date } });
-    await handle(dir, { cmd: "save_week", start: "2026-10-11", timesheet_id: 1, entries: [], base: {}, loaded_ids: [r.entry.id] });
-    expect(JSON.parse(dir.files["calendar/used.json"])).toEqual({});
+    expect([r.last_notes, r.hour_step]).toEqual([undefined, undefined]); // only the drop box used them
   });
 
   test("the stamp changes when entries change", async () => {
     const dir = memDir();
     expect(await handle(dir, { cmd: "stamp" })).toEqual({ ok: true, stamp: "none" });
-    await handle(dir, { cmd: "set_cell", ...KEY, hours: 1, description: "d", note: "n", expected_ids: [] });
+    await dir.write("entries.csv", HEADER + row("a", "2026-10-12")); // the CLI writes it
     const second = (await handle(dir, { cmd: "stamp" })).stamp;
     expect(second).not.toBe("none");
-    await handle(dir, { cmd: "set_cell", ...KEY, date: "2026-10-13", hours: 1, description: "d", note: "n", expected_ids: [] });
+    await dir.write("entries.csv", HEADER + row("a", "2026-10-12") + row("b", "2026-10-13"));
     expect((await handle(dir, { cmd: "stamp" })).stamp).not.toBe(second);
   });
 
@@ -256,40 +124,80 @@ describe("week, stamp, save_projects", () => {
   });
 });
 
-describe("same file as the Python side", () => {
-  test("Python reads what the panel writes, and writes it back byte for byte", async () => {
-    const { execFileSync } = await import("node:child_process");
-    const { mkdtempSync, readFileSync, writeFileSync } = await import("node:fs");
-    const { join } = await import("node:path");
-    const { tmpdir } = await import("node:os");
-    const home = mkdtempSync(join(tmpdir(), "timelog-"));
-    const dir = memDir();
-    await handle(dir, { cmd: "save_week", start: "2026-10-11", timesheet_id: 1, base: {}, loaded_ids: [], entries: [
-      entry("a1", "2026-10-12", { description: 'a, "b"\nc', note: "čeština — ok", hours: 2 }),
-      entry("a2", "2026-10-13", { hours: 1.5, description: "", note: "" }),
-    ] });
-    writeFileSync(join(home, "entries.csv"), dir.files["entries.csv"]);
-    const cli = join(__dirname, "..", "..", "cli");
-    execFileSync("python3", ["-I", "-c", `import sys; sys.path.insert(0, ${JSON.stringify(cli)}); import timelog_store as s; s.write_entries(s.read_entries())`],
-      { env: { ...process.env, TIMELOG_HOME: home } });
-    expect(readFileSync(join(home, "entries.csv"), "utf8")).toBe(dir.files["entries.csv"]);
+const KEY = { date: "2026-10-12", project: "P", task: "T", time_type: "Y" };
+const W = "2026-10-11";
+const C = (hours: number) => ({ hours, description: "d", note: "n" });
+const K1 = ["P", "T", "Y", "2026-10-12"].join("\u001f"), K2 = ["P", "T", "Y", "2026-10-13"].join("\u001f");
+const snapshot = { timesheet_id: 7, week_start: W, days: ["2026-10-11", "2026-10-12", "2026-10-13", "2026-10-14", "2026-10-15", "2026-10-16", "2026-10-17"],
+  read_at: "2026-10-12T10:00:00Z", locked: false, lines: [{ project: "P", task: "T", time_type: "Y", cells: { "2026-10-12": C(3) } }] };
+const saveLoad = (dir: Dir, more: object = {}) =>
+  handle(dir, { cmd: "save_load", week_start: W, timesheet_id: 7, snapshot, base: null, seen: {}, ...more });
+
+describe("resolve records and SPP's copy", () => {
+  test("week reply carries the week's resolved records", async () => {
+    const dir = memDir({ "resolved.json": JSON.stringify({ [W]: { [K1]: C(3) }, "2026-10-18": { x: null } }) });
+    expect((await handle(dir, { cmd: "week", start: W, timesheet_id: 7 })).resolved).toEqual({ [K1]: C(3) });
+    expect((await handle(dir, { cmd: "week", start: "2026-10-04", timesheet_id: 7 })).resolved).toEqual({});
   });
 
-  test("Python sees a meeting the panel marked as used", async () => {
+  test("save_load writes spp/<week>.json and the base", async () => {
+    const dir = memDir({ "spp-state.json": JSON.stringify({ "1": { week_start: "x", synced_at: "x", cells: {} } }) });
+    const base = { week_start: W, synced_at: "x", cells: { [K1]: C(3) } };
+    expect(await saveLoad(dir, { base })).toEqual({ ok: true });
+    expect(JSON.parse(dir.files[`spp/${W}.json`])).toEqual(snapshot);
+    expect(Object.keys(JSON.parse(dir.files["spp-state.json"]))).toEqual(["1", "7"]);
+    expect(JSON.parse(dir.files["spp-state.json"])["7"]).toEqual(base);
+  });
+
+  test("save_load without a base leaves spp-state.json alone", async () => {
+    const dir = memDir();
+    await saveLoad(dir);
+    expect(dir.files["spp-state.json"]).toBeUndefined();
+  });
+
+  test("save_load removes only the records it saw", async () => {
+    // The CLI may add K2 between the panel's week read and its save_load: K2 must survive.
+    const dir = memDir({ "resolved.json": JSON.stringify({ [W]: { [K1]: C(3), [K2]: null }, "2026-10-18": { x: null } }) });
+    await saveLoad(dir, { seen: { [K1]: C(3) } });
+    expect(JSON.parse(dir.files["resolved.json"])).toEqual({ [W]: { [K2]: null }, "2026-10-18": { x: null } });
+    await saveLoad(dir, { seen: { [K2]: null } });
+    expect(JSON.parse(dir.files["resolved.json"])).toEqual({ "2026-10-18": { x: null } });
+  });
+
+  test("save_load keeps a record the CLI changed meanwhile", async () => {
+    const dir = memDir({ "resolved.json": JSON.stringify({ [W]: { [K1]: C(4) } }) });
+    await saveLoad(dir, { seen: { [K1]: C(3) } });
+    expect(JSON.parse(dir.files["resolved.json"])).toEqual({ [W]: { [K1]: C(4) } });
+  });
+
+  test("save_load refuses a bad week start", async () => {
+    const dir = memDir();
+    expect((await saveLoad(dir, { week_start: "../entries" })).ok).toBe(false);
+    expect(Object.keys(dir.files)).toEqual([]);
+  });
+
+  test("the store has no command that writes entries.csv", async () => {
+    const dir = memDir({ "entries.csv": HEADER + row("a", "2026-10-12") });
+    for (const cmd of ["set_cell", "save_week"])
+      expect(await handle(dir, { cmd, ...KEY, hours: 1, description: "d", note: "n", expected_ids: [], entries: [], loaded_ids: [] }))
+        .toEqual({ ok: false, error: `unknown command: ${cmd}` });
+    expect(dir.files["entries.csv"]).toBe(HEADER + row("a", "2026-10-12"));
+  });
+});
+
+describe("same files as the Python side", () => {
+  test("timelog spp reads what save_load writes", async () => {
     const { execFileSync } = await import("node:child_process");
     const { mkdirSync, mkdtempSync, writeFileSync } = await import("node:fs");
     const { join } = await import("node:path");
     const { tmpdir } = await import("node:os");
     const home = mkdtempSync(join(tmpdir(), "timelog-"));
-    const calendar = { events: [{ id: "m1", start: "2026-11-17T08:00:00.000Z", end: "2026-11-17T09:00:00.000Z",
-      title: "Workshop", attendees: [], my_status: "YES", all_day: false }] };
-    const dir = memDir({ "calendar/2026-11-15.json": JSON.stringify(calendar) });
-    await handle(dir, { cmd: "set_cell", date: "2026-11-17", project: "P", task: "T", time_type: "Y", hours: 1,
-      description: "d", note: "n", expected_ids: [], meeting: { id: "m1", date: "2026-11-17" } });
-    mkdirSync(join(home, "calendar"));
-    for (const name of ["entries.csv", "calendar/used.json", "calendar/2026-11-15.json"]) writeFileSync(join(home, name), dir.files[name]);
-    const out = execFileSync("python3", ["-I", join(__dirname, "..", "..", "cli", "timelog.py"), "meetings", "--date", "2026-11-17"],
-      { env: { ...process.env, TIMELOG_HOME: home, TZ: "Europe/Prague" } }).toString();
-    expect(JSON.parse(out)[0].used).toEqual({ project: "P", task: "T", time_type: "Y" });
+    const dir = memDir({ "entries.csv": HEADER + "e1,2026-10-12,P,T,Y,2.0,d,n\r\n" });
+    await saveLoad(dir, { base: { week_start: W, synced_at: "x", cells: { [K1]: C(2) } } });
+    mkdirSync(join(home, "spp"));
+    for (const name of ["entries.csv", "spp-state.json", `spp/${W}.json`]) writeFileSync(join(home, name), dir.files[name]);
+    const out = execFileSync("python3", ["-I", join(__dirname, "..", "..", "cli", "timelog.py"), "spp", "--week", W, "--json"],
+      { env: { ...process.env, TIMELOG_HOME: home } }).toString();
+    expect(JSON.parse(out).map((c: any) => [c.state, c.ids])).toEqual([["sppChanged", ["e1"]]]);
   });
 });
