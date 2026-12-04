@@ -205,6 +205,6 @@ describe("same files as the Python side", () => {
     for (const name of ["entries.csv", "spp-state.json", `spp/${W}.json`]) writeFileSync(join(home, name), dir.files[name]);
     const out = execFileSync("python3", ["-I", join(__dirname, "..", "..", "cli", "timelog.py"), "spp", "--week", W, "--json"],
       { env: { ...process.env, TIMELOG_HOME: home } }).toString();
-    expect(JSON.parse(out).map((c: any) => [c.state, c.ids])).toEqual([["sppChanged", ["e1"]]]);
+    expect(JSON.parse(out).cells.map((c: any) => [c.state, c.ids])).toEqual([["sppChanged", ["e1"]]]);
   });
 });

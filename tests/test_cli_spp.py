@@ -38,7 +38,7 @@ def setup(home, spp_hours, local_hours, base_hours, read_at=None):
 def spp_json(capsys):
     code, out, err = run(capsys, "spp", "--week", D, "--json")
     assert code == 0, err
-    return json.loads(out)
+    return json.loads(out)["cells"]
 
 
 def test_spp_lists_conflicts_with_keys_and_ids(timelog_home, capsys):
@@ -52,6 +52,21 @@ def test_spp_json(timelog_home, capsys):
     setup(timelog_home, 3, 2, 2)
     [c] = spp_json(capsys)
     assert (c["short"], c["state"], c["ids"], c["spp"]["hours"], c["local"]["hours"]) == (SHORT, "sppChanged", ["e1"], 3, 2)
+
+
+def test_spp_json_tells_the_read_time_and_age(timelog_home, capsys):
+    old = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+    setup(timelog_home, 3, 2, 2, read_at=old)
+    out = json.loads(run(capsys, "spp", "--week", D, "--json")[1])
+    assert (out["week_start"], out["read_at"], out["stale"], out["locked"]) == (DAYS[0], old, True, False)
+
+
+def test_spp_says_a_locked_week_writes_nothing(timelog_home, capsys):
+    setup(timelog_home, 2, 3, 2)
+    snap = json.loads((timelog_home / "spp" / f"{DAYS[0]}.json").read_text())
+    (timelog_home / "spp" / f"{DAYS[0]}.json").write_text(json.dumps({**snap, "locked": True}))
+    assert "Locked: submitted or approved" in run(capsys, "spp", "--week", D)[1]
+    assert json.loads(run(capsys, "spp", "--week", D, "--json")[1])["locked"] is True
 
 
 def test_spp_in_sync_says_nothing_to_do(timelog_home, capsys):

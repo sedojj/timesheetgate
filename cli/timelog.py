@@ -233,12 +233,14 @@ def cmd_spp(a) -> None:
     if snapshot is None:
         raise ValueError(f"no SPP copy of the week of {start}: open that week in SPP with the Timesheetgate panel")
     cells = [p for p in _with_keys(_week_plans(snapshot)) if p["state"] != "same"]
+    read_at, locked = snapshot["read_at"], bool(snapshot.get("locked"))
+    stale = datetime.now(timezone.utc) - s._iso(read_at) > timedelta(hours=1)
     if a.json:
-        return _print(cells)
-    read_at = snapshot["read_at"]
-    age = datetime.now(timezone.utc) - s._iso(read_at)
+        return _print({"week_start": snapshot["week_start"], "read_at": read_at, "stale": stale, "locked": locked, "cells": cells})
     print(f"SPP as read at {read_at}" + (" — older than an hour: open this week in SPP with the panel to refresh"
-                                         if age > timedelta(hours=1) else ""))
+                                         if stale else ""))
+    if locked:
+        print("Locked: submitted or approved in SPP. Sync writes nothing to this week.")
     if not cells:
         return print("Nothing to do: SPP and the timelog match.")
     for p in cells:
@@ -395,7 +397,9 @@ def build_parser() -> argparse.ArgumentParser:
             "  toSpp       the next Sync writes the timelog's value",
             ["timelog spp", "timelog spp --week 2026-11-29 --json"])
     _week_args(p)
-    p.add_argument("--json", action="store_true", help="print the cells as JSON (with ids, SPP, timelog and last-Sync values)")
+    p.add_argument("--json", action="store_true",
+                   help="print JSON: week_start, read_at, stale (older than an hour), locked, and the cells "
+                        "with ids, SPP, timelog and last-Sync values")
     p.set_defaults(func=cmd_spp)
 
     p = cmd("resolve", "settle a conflict: take SPP's value, or keep the timelog's",
