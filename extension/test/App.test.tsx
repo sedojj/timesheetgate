@@ -157,6 +157,20 @@ describe("sync", () => {
     expect(calls(api, "save_load").filter((m: any) => m.base)).toEqual([]);
   });
 
+  test("while a load runs, Sync is neutral and does nothing", async () => {
+    const api = fakeApi(week(null), [entry(3)], week(3));
+    const root = await mount(api);
+    let release!: () => void;
+    api.catalog = vi.fn(() => new Promise((r) => { release = () => r(FRESH); })); // ⚙ Sync project list takes seconds
+    await click(btn(root, "⚙"));
+    await click(btn(root, "Sync project list"));
+    expect([syncBtn(root).className, syncBtn(root).disabled]).toEqual(["sync neutral", true]);
+    await act(async () => { syncBtn(root).disabled = false; syncBtn(root).click(); await flush(); }); // even if clicked
+    expect(api.save).not.toHaveBeenCalled();
+    await act(async () => { release(); await flush(); await flush(); });
+    expect(syncBtn(root).className).toBe("sync ready");
+  });
+
   test("locked week: Sync disabled and neutral, with the reason", async () => {
     const api = fakeApi(week(2, true), [entry(3)]);
     const root = await mount(api);

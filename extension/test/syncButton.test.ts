@@ -8,7 +8,7 @@ const p = (state: CellState, problem?: Problem, reason?: string): CellPlan => ({
   key: "k", project: P, task: T, timeType: Y, date: "2026-10-12", state,
   ...(problem ? { problem, reason } : {}), spp: null, local: null, base: null,
 });
-const idle = { locked: false, unsaved: false, busy: false };
+const idle = { locked: false, unsaved: false, busy: false, loading: false };
 
 describe("syncButton", () => {
   test.each([
@@ -17,6 +17,7 @@ describe("syncButton", () => {
     ["unsaved SPP edits", [p("toSpp")], { ...idle, unsaved: true },
       { look: "neutral", label: "Sync", reason: "Unsaved changes in SPP — save or discard them first.", enabled: false }],
     ["busy", [p("toSpp")], { ...idle, busy: true }, { look: "neutral", label: "Syncing…", reason: null, enabled: false }],
+    ["loading", [p("toSpp")], { ...idle, loading: true }, { look: "neutral", label: "Loading…", reason: null, enabled: false }],
     ["conflicts and invalid", [p("sppChanged"), p("sppChanged"), p("invalid", "notes"), p("toSpp")], idle,
       { look: "blocked", label: "⚠ 2 conflicts, 1 invalid — ask your agent", reason: null, enabled: false }],
     ["one conflict", [p("sppChanged")], idle, { look: "blocked", label: "⚠ 1 conflict — ask your agent", reason: null, enabled: false }],

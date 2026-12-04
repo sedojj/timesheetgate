@@ -92,6 +92,13 @@ describe("week, stamp, save_projects", () => {
     expect((await handle(dir, { cmd: "stamp" })).stamp).not.toBe(second);
   });
 
+  test("the stamp also changes when the agent resolves a conflict (resolved.json)", async () => {
+    const dir = memDir({ "entries.csv": HEADER + row("a", "2026-10-12") });
+    const first = (await handle(dir, { cmd: "stamp" })).stamp;
+    await dir.write("resolved.json", JSON.stringify({ "2026-10-11": { k: null } })); // timelog resolve --mine
+    expect((await handle(dir, { cmd: "stamp" })).stamp).not.toBe(first);
+  });
+
   test("save_calendar writes calendar/<week start>.json and only that week", async () => {
     const dir = memDir({ "calendar/2026-11-01.json": "old week" });
     const cal = { generated: "x", start: "a", end: "b", events: [{ id: "e1", title: "čeština" }] };
@@ -143,7 +150,7 @@ describe("resolve records and SPP's copy", () => {
   test("save_load writes spp/<week>.json and the base", async () => {
     const dir = memDir({ "spp-state.json": JSON.stringify({ "1": { week_start: "x", synced_at: "x", cells: {} } }) });
     const base = { week_start: W, synced_at: "x", cells: { [K1]: C(3) } };
-    expect(await saveLoad(dir, { base })).toEqual({ ok: true });
+    expect(await saveLoad(dir, { base })).toEqual({ ok: true, stamp: "none" }); // no entries.csv, no resolved.json
     expect(JSON.parse(dir.files[`spp/${W}.json`])).toEqual(snapshot);
     expect(Object.keys(JSON.parse(dir.files["spp-state.json"]))).toEqual(["1", "7"]);
     expect(JSON.parse(dir.files["spp-state.json"])["7"]).toEqual(base);

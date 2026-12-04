@@ -172,6 +172,7 @@ export function App({ api }: { api: Api }) {
   const holdRef = useRef(false); // a running sync
   const pendingRef = useRef(false); // an update arrived during a sync
   const loadingRef = useRef(false);
+  const [loading, setLoading] = useState(false); // loadingRef for the button: Sync waits for a running load
   const accessRef = useRef(access);
   const retryRef = useRef<(() => Promise<void>) | null>(null); // runs after the click that restores access
   const calUrlRef = useRef<string | null>(null); // the stored address
@@ -192,6 +193,7 @@ export function App({ api }: { api: Api }) {
   async function load(forceCatalog = false) {
     if (loadingRef.current) return;
     loadingRef.current = true;
+    setLoading(true);
     setErrors([]);
     try {
       const week = await api.week();
@@ -229,10 +231,11 @@ export function App({ api }: { api: Api }) {
       setData({ week, entries: r.entries, plans, catalog, aliases: r.aliases ?? {}, holidays: r.holidays ?? [], meetings: r.meetings ?? [], resolved });
       // For agents: what SPP holds now; the base where SPP and the timelog agree; the records used.
       const now = new Date().toISOString();
-      await host(api, {
+      const saved = await host(api, {
         cmd: "save_load", week_start: week.days[0], timesheet_id: week.timesheetId,
         snapshot: snapshotOf(week, now), base: settle(plans, r.base, week.days[0], now), seen: resolved,
       });
+      if (saved.stamp) stampRef.current = saved.stamp;
       logStep(`SPP lines (timesheet ${week.timesheetId}): ${[...week.lines].sort((a, b) => a.row - b.row)
         .map((l) => `r${l.row} ${l.task} [${l.taskId}] ${Object.values(l.cells).map((c) => fmt(c.hours)).join("+") || "-"}`)
         .join("; ") || "none"}.`);
@@ -242,6 +245,7 @@ export function App({ api }: { api: Api }) {
       fail(e);
     } finally {
       loadingRef.current = false;
+      setLoading(false);
       loadedRef.current = true;
       if (pendingRef.current && !holdRef.current) {
         pendingRef.current = false; // an update arrived while loading
@@ -437,7 +441,7 @@ export function App({ api }: { api: Api }) {
 
   /** Writes the cells going to SPP. Conflicts and invalid cells block it (see syncButton). */
   async function sync() {
-    if (!data) return;
+    if (!data || loadingRef.current) return; // a running load replaces data and spp/ when it ends
     setBusy(true);
     setErrors([]);
     let waiting = false; // SPP is saved; the base waits for the click that restores access
@@ -482,7 +486,8 @@ export function App({ api }: { api: Api }) {
         snapshot: snapshotOf(week, now), base, seen: data.resolved,
       };
       const finish = async () => {
-        await host(api, msg);
+        const saved = await host(api, msg);
+        if (saved.stamp) stampRef.current = saved.stamp;
         setData({ ...data, week, resolved: {}, plans: plan(week, data.entries, base, { catalog: data.catalog }) });
         api.reload();
         setStatus("Saved to SPP (not submitted).");
@@ -547,7 +552,7 @@ export function App({ api }: { api: Api }) {
   const projectOrder = [...new Set([...lines.keys()].map((k) => k.split(SEP)[0]))];
   const rows = [...lines].sort(([a], [b]) => projectOrder.indexOf(a.split(SEP)[0]) - projectOrder.indexOf(b.split(SEP)[0]));
   const counts = plans.reduce<Record<string, number>>((c, p) => ({ ...c, [p.state]: (c[p.state] ?? 0) + 1 }), {});
-  const button = syncButton(plans, { locked: week.locked, unsaved, busy });
+  const button = syncButton(plans, { locked: week.locked, unsaved, busy, loading });
   const sel = plans.find((p) => p.key === selected);
   /** A cell and a day exclude each other; clicking the open one closes it. */
   const selectCell = (key: string) => {

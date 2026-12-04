@@ -8,12 +8,13 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
 
 export function syncButton(
   plans: CellPlan[],
-  s: { locked: boolean; unsaved: boolean; busy: boolean },
+  s: { locked: boolean; unsaved: boolean; busy: boolean; loading: boolean },
 ): { look: Look; label: string; reason: string | null; enabled: boolean } {
   const off = (label: string, reason: string | null) => ({ look: "neutral" as const, label, reason, enabled: false });
   if (s.locked) return off("Sync", "Locked: submitted or approved. Nothing will be written.");
   if (s.unsaved) return off("Sync", "Unsaved changes in SPP — save or discard them first.");
   if (s.busy) return off("Syncing…", null);
+  if (s.loading) return off("Loading…", null); // Sync would act on a week that is about to change
   const n = (state: CellPlan["state"]) => plans.filter((p) => p.state === state).length;
   const [conflicts, invalid, toSpp] = [n("sppChanged"), n("invalid"), n("toSpp")];
   if (conflicts || invalid) {

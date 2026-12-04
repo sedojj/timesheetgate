@@ -39,8 +39,10 @@ function weekRange(start: string): [string, string] {
 
 const readProjects = async (dir: Dir) => ({ updated: null, source: null, projects: [], ...(await readJson(dir, "projects.json", {})) });
 
+/** Changes when the agent changes entries.csv or resolves a conflict (resolved.json). */
 async function stamp(dir: Dir): Promise<string> {
-  return (await dir.read("entries.csv"))?.stamp ?? "none";
+  const [entries, resolved] = [await dir.read("entries.csv"), await dir.read("resolved.json")];
+  return resolved ? `${entries?.stamp ?? "none"}|${resolved.stamp}` : entries?.stamp ?? "none";
 }
 
 const hourStep = async (dir: Dir): Promise<number> => ({ ...DEFAULT_CONFIG, ...(await readJson(dir, "config.json", {})) }).hour_step;
@@ -69,7 +71,7 @@ async function saveLoad(dir: Dir, msg: any): Promise<any> {
       await writeJson(dir, "resolved.json", all);
     }
   }
-  return { ok: true };
+  return { ok: true, stamp: await stamp(dir) }; // the panel's own write is not a change to reload for
 }
 
 /** The panel's Sync steps (see "Show Sync log"); the last 500 lines, for explaining a run.
