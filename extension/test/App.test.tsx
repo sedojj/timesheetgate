@@ -218,6 +218,11 @@ describe("grid", () => {
     expect([mon.className, tue.className, wed.className].map((c) => c.split(" ").pop())).toEqual(["ok", "short", "short"]);
   });
 
+  test("no legend: the cell colours and the Sync button say it", async () => {
+    const root = await mount(fakeApi(week(2), [entry(3)]));
+    expect([$(root, ".legend"), root.textContent!.includes("What Sync will do")]).toEqual([null, false]);
+  });
+
   test("rows are always grouped by project", async () => {
     const w = week(2);
     w.lines.push({ ...line("1: Internal meeting", {}, 2), project: "Example Co : Admin" });

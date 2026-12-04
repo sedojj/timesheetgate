@@ -99,13 +99,6 @@ function label(p: CellPlan): string {
 }
 
 const DAY_TARGET = 8;
-// One line per cell colour; an "entry" is one day's hours on one line.
-const LEGEND: [CellPlan["state"], string, string, string][] = [
-  ["same", "✓", "already match SPP", "already matches SPP"],
-  ["toSpp", "←", "will be saved to SPP", "will be saved to SPP"],
-  ["sppChanged", "SPP", "changed in SPP since your last Sync — ask your agent", "changed in SPP since your last Sync — ask your agent"],
-  ["invalid", "!", "cannot be saved — click one to see the fix", "cannot be saved — click it to see the fix"],
-];
 
 /** Totals count the timelog: it is what goes to SPP unless you keep SPP's changes. */
 const afterSync = (p: CellPlan): number => p.local?.hours ?? 0;
@@ -549,7 +542,6 @@ export function App({ api }: { api: Api }) {
   // Each project's lines together, projects in the order they first appear.
   const projectOrder = [...new Set([...lines.keys()].map((k) => k.split(SEP)[0]))];
   const rows = [...lines].sort(([a], [b]) => projectOrder.indexOf(a.split(SEP)[0]) - projectOrder.indexOf(b.split(SEP)[0]));
-  const counts = plans.reduce<Record<string, number>>((c, p) => ({ ...c, [p.state]: (c[p.state] ?? 0) + 1 }), {});
   const button = syncButton(plans, { locked: week.locked, unsaved, busy, loading });
   const sel = plans.find((p) => p.key === selected);
   /** A cell and a day exclude each other; clicking the open one closes it. */
@@ -653,15 +645,6 @@ export function App({ api }: { api: Api }) {
           )}
         </div>
       )}
-      <div class="legend">
-        <h4>What Sync will do</h4>
-        <ul>
-          {LEGEND.map(([state, mark, many, one]) => {
-            const n = counts[state] ?? 0;
-            return <li class={`chip ${state}`}>{`${mark} ${n} ${n === 1 ? "entry" : "entries"} ${n === 1 ? one : many}`}</li>;
-          })}
-        </ul>
-      </div>
       {status && <p>{status}</p>}
       {errors.map((e) => <p class="error">{e}</p>)}
       {showLog && (
