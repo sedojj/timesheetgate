@@ -103,10 +103,13 @@ describe("saveBody", () => {
     expect(get(body, "_total_rows")).toEqual(get(fields(), "_total_rows"));
   });
 
-  test("an emptied row with no new line keeps its own task", () => {
+  test("a row this save empties, with no new line for it, is deleted: SPP would move the line below into the gap", () => {
     const im = imRow();
+    const col = Object.values(im.cells)[0].col;
     const body = saveBody(fields(), week(), [moveIm()[0]], CATALOG);
-    expect(get(body, `_c2_r${im.row}`)).toEqual(["6150"]);
+    expect([get(body, `_deleted_row_${im.row}`), get(body, `_c2_r${im.row}`), get(body, `_c${col}_r${im.row}`)])
+      .toEqual([[String(im.row - 1)], [], [""]]); // its hours are cleared too
+    expect(get(body, "_total_rows")).toEqual([String(Number(get(fields(), "_total_rows")[0]) - 1)]);
   });
 
   test("a second new line still takes the draft row", () => {
@@ -165,10 +168,11 @@ describe("saveBody", () => {
     expect([get(body, `_c2_r${pto.row}`), get(body, `_c8_r${pto.row}`)]).toEqual([[pto.taskId], ["3"]]);
   });
 
-  test("a line this save empties is not removed: SPP keeps it as an empty line", () => {
+  test("a line this save only partly clears is kept", () => {
     const pto = week().lines.find((l) => l.task === PTO.task)!;
-    const clears = Object.keys(pto.cells).map((date): Write => ({ ...PTO, date, value: null }));
-    expect(get(saveBody(fields(), week(), clears, CATALOG), `_c2_r${pto.row}`)).toEqual([pto.taskId]);
+    const [first] = Object.keys(pto.cells);
+    const body = saveBody(fields(), week(), [{ ...PTO, date: first, value: null }], CATALOG);
+    expect([get(body, `_c2_r${pto.row}`), get(body, `_deleted_row_${pto.row}`)]).toEqual([[pto.taskId], []]);
   });
 
   test("day values come from the model, not from unsaved typing", () => {

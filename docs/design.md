@@ -256,8 +256,9 @@ check while the panel is hidden.
   deleted row; several rows go in one save. A row set to no project / no task ("Select…") instead
   stays as a blank row, also after later saves.
 - **So Sync:** puts a new line into a row the same save empties ("reused" in the Sync log), else
-  into an empty line or blank row, else the draft row; and deletes the empty lines and blank rows
-  no new line took. A save that deletes never adds rows past the page's count (new lines take the
+  into an empty line or blank row, else the draft row; and deletes the rows it empties, the empty
+  lines and the blank rows that no new line took (a row emptied with a line below it was the case
+  that made copies; verified deleted cleanly, experiment 7). A save that deletes never adds rows past the page's count (new lines take the
   spare rows first).
 - **Leftovers SPP keeps:** a saved row with a project but no task (SPP shows "Select...", task
   id 0) is not a line; the panel treats it as a free row (its saved project is kept for the

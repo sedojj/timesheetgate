@@ -87,12 +87,15 @@ export function saveBody(formFields: Pair[], week: SppWeek, writes: Write[], cat
   // Emptying writes first, so a new line's hours in a reused row are not cleared after them.
   const ordered = [...writes.filter((w) => !w.value), ...writes.filter((w) => w.value)];
   const written = new Set<number>(); // rows this save writes hours to (or clears)
+  const emptiedRows = [...emptied]; // emptied is used up as new lines take its rows
+  const taken = new Set<number>(); // spare or emptied rows a new line took
   for (const w of ordered) {
     const lineKey = keyOf(w);
     let row = lineRow.get(lineKey);
     if (row === undefined) {
       const [projectId, taskId, timeTypeId] = ids(catalog, w);
       row = emptied.length ? emptied.shift()! : free.length ? free.shift()! : next++;
+      taken.add(row);
       lineRow.set(lineKey, row);
       set(`_c1_r${row}`, projectId);
       set(`_c2_r${row}`, taskId);
@@ -108,8 +111,10 @@ export function saveBody(formFields: Pair[], week: SppWeek, writes: Write[], cat
   // Spare rows no new line took are deleted as SPP's "Delete row" does (recorded 2026-12-05):
   // _deleted_row_N = N - 1, without the row's project / task / time type, and _total_rows one lower
   // each. New lines take spare rows first, so a save never both deletes and adds rows past the
-  // page's count. Lines this save empties are kept: SPP keeps those, and that is what the user did.
-  const deleted = spare.filter((r) => !written.has(r));
+  // page's count.
+  // Rows this save empties are deleted too, unless a new line took them: left empty, SPP would
+  // move the next line with hours up into them and leave an empty copy of it behind.
+  const deleted = [...spare.filter((r) => !written.has(r)), ...emptiedRows.filter((r) => !taken.has(r))].sort((a, b) => a - b);
   for (const r of deleted) {
     for (let i = body.length - 1; i >= 0; i--) if (new RegExp(`^_c[123]_r${r}$`).test(body[i][0])) body.splice(i, 1);
     body.push([`_deleted_row_${r}`, String(r - 1)]);
