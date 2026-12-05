@@ -23,7 +23,13 @@ export function describeSave(body: Pair[], before: SppWeek, after: SppWeek | nul
   // Rows that had a line and get another task: a new line in a row this save empties.
   const reused = new Map(before.lines.filter((l) => value(`_c2_r${l.row}`) !== undefined && value(`_c2_r${l.row}`) !== l.taskId)
     .map((l) => [l.row, l.taskId]));
-  for (const row of [...rows, ...reused.keys()].sort((a, b) => a - b)) {
+  const removed = new Map([...reused].filter(([row]) => value(`_c2_r${row}`) === "0"));
+  for (const row of removed.keys()) reused.delete(row);
+  for (const row of [...rows, ...reused.keys(), ...removed.keys()].sort((a, b) => a - b)) {
+    if (removed.has(row)) {
+      out.push(`Row ${row} (empty line removed, was task ${removed.get(row)}).`);
+      continue;
+    }
     const days = Object.values(before.dayCols)
       .map((col) => [col, value(`_c${col}_r${row}`)] as const)
       .filter(([, h]) => h)

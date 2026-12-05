@@ -251,7 +251,12 @@ check while the panel is hidden.
   turns the emptied row into an *empty copy of the new line* (the emptied line is gone). Those
   copies then stay as empty lines. So Sync writes a new line into the row the same save empties
   (as changing a row's task in SPP's page does); the Sync log names it "reused". Empty rows made
-  before the fix are still there.
+  before the fix are cleaned up as below.
+- **Empty lines go back to "Select…"** (experiments 4 and 5, 2026-12-05): a Sync sets every empty
+  line it does not write to (left by earlier saves, or empty copies) to no project, no task. SPP
+  keeps such rows as blank rows, also after later saves, and does not drop them; the panel treats
+  them as free rows, so new lines go into them first. A line the save itself empties is kept: SPP
+  keeps that as an empty line, and it is what the user did.
 - **Leftovers SPP keeps:** a saved row with a project but no task (SPP shows "Select...", task
   id 0) is not a line; the panel treats it as a free row (its saved project is kept for the
   unsaved check). Identical lines count as duplicates (and block Sync) only when more than one

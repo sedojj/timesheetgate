@@ -116,6 +116,34 @@ describe("saveBody", () => {
     expect([get(body, `_c2_r${imRow().row}`), get(body, "_c2_r5")]).toEqual([["259870"], ["259868"]]);
   });
 
+  // Empty lines (no hours, nothing written to them) go back to "Select…": no project, no task.
+  const withEmptyLine = () => {
+    const w = week();
+    const pto = w.lines.find((l) => l.task === PTO.task)!;
+    return { w: { ...w, lines: [...w.lines, { ...pto, row: 5, cells: {} }], emptyRows: [6] }, pto };
+  };
+  const anyWrite: Write = { ...PTO, date: "2026-10-15", value: { hours: 3, description: "d", note: "n" } };
+
+  test("an empty line nothing writes to is set back to Select… (no project, no task)", () => {
+    const { w, pto } = withEmptyLine();
+    const body = saveBody(fields(), w, [anyWrite], CATALOG); // the write goes to the PTO line with hours
+    expect([get(body, `_c8_r${pto.row}`), get(body, "_c1_r5"), get(body, "_c2_r5")]).toEqual([["3"], [":"], ["0"]]);
+  });
+
+  test("an empty line that gets hours keeps its task", () => {
+    const w = week();
+    const pto = w.lines.find((l) => l.task === PTO.task)!;
+    const only = { ...w, lines: [...w.lines.filter((l) => l !== pto), { ...pto, cells: {} }] };
+    const body = saveBody(fields(), only, [anyWrite], CATALOG);
+    expect([get(body, `_c2_r${pto.row}`), get(body, `_c8_r${pto.row}`)]).toEqual([[pto.taskId], ["3"]]);
+  });
+
+  test("a line this save empties is not removed: SPP keeps it as an empty line", () => {
+    const pto = week().lines.find((l) => l.task === PTO.task)!;
+    const clears = Object.keys(pto.cells).map((date): Write => ({ ...PTO, date, value: null }));
+    expect(get(saveBody(fields(), week(), clears, CATALOG), `_c2_r${pto.row}`)).toEqual([pto.taskId]);
+  });
+
   test("day values come from the model, not from unsaved typing", () => {
     const typed = fields().map(([k, v]): [string, string] =>
       k === "_c5_r1" ? [k, "9"] : k === "_c9_r5" ? [k, "4"] : k === "_c1_r5" ? [k, "915:483"] : [k, v]);

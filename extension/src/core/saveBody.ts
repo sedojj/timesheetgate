@@ -80,6 +80,7 @@ export function saveBody(formFields: Pair[], week: SppWeek, writes: Write[], cat
   let next = Math.max(0, ...week.lines.map((l) => l.row), ...week.emptyRows) + 1;
   // Emptying writes first, so a new line's hours in a reused row are not cleared after them.
   const ordered = [...writes.filter((w) => !w.value), ...writes.filter((w) => w.value)];
+  const written = new Set<number>(); // rows this save writes hours to (or clears)
   for (const w of ordered) {
     const lineKey = keyOf(w);
     let row = lineRow.get(lineKey);
@@ -96,6 +97,15 @@ export function saveBody(formFields: Pair[], week: SppWeek, writes: Write[], cat
     if (col === undefined) throw new Error(`date not in this timesheet: ${w.date}`);
     set(`_c${col}_r${row}`, w.value ? String(round2(w.value.hours)) : "");
     cells.set(`${row},${col}`, w.value);
+    written.add(row);
+  }
+  // Empty lines nothing writes to (left by earlier saves, or empty copies) go back to "Select…":
+  // no project, no task, as a row looks before you pick one in SPP's page. Lines this save
+  // empties are kept: SPP keeps those as empty lines, and that is what the user did.
+  for (const l of week.lines) {
+    if (Object.keys(l.cells).length || written.has(l.row)) continue;
+    set(`_c1_r${l.row}`, ":");
+    set(`_c2_r${l.row}`, "0");
   }
 
   for (const [pos, c] of cells) {

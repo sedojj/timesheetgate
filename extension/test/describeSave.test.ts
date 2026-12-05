@@ -33,3 +33,12 @@ test("a row the save empties and gives to a new line is logged as reused, with i
   ], CATALOG);
   expect(describeSave(body, w, null)).toContain(`Row ${im.row} (reused, was task 6150): 1160:11372 / 259870 / 9; c${c.col}=${c.hours} note="n".`);
 });
+
+test("an empty line set back to Select… is logged as removed, with its old task", () => {
+  const w = week();
+  const pto = w.lines.find((l) => l.taskId === "29869")!;
+  const wide = { ...w, lines: [...w.lines, { ...pto, row: 5, cells: {} }], emptyRows: [6] };
+  const body = saveBody(formFieldsJson as [string, string][], wide,
+    [{ project: pto.project, task: pto.task, timeType: pto.timeType, date: "2026-10-15", value: { hours: 3, description: "d", note: "n" } }], CATALOG);
+  expect(describeSave(body, wide, null)).toContain("Row 5 (empty line removed, was task 29869).");
+});
