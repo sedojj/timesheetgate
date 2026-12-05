@@ -61,5 +61,6 @@ export type Catalog = {
     tasks: { name: string; id: string; time_types: string[] }[];
   }[];
   time_type_ids: Record<string, string>;
+  checked?: string; // ISO time of the last full look-up or daily check (a cheap update leaves it)
 };
 export type SaveResult = { errors: string[]; message: string | null; week: SppWeek | null; debug?: string[] }; // debug: for the Sync log
