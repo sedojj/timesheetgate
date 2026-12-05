@@ -20,3 +20,7 @@ test("kept inside the panel at the right and the left edge", () => {
 test("never above the panel's top", () => {
   expect(popupPosition({ top: 40, bottom: 66, left: 150, width: 60 }, { width: 400, height: 120 }, size).top).toBe(8);
 });
+
+test("never below the panel's bottom when the cell itself is off-screen", () => {
+  expect(popupPosition({ top: 900, bottom: 926, left: 150, width: 60 }, view, size).top).toBe(602);
+});

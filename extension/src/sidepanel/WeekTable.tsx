@@ -84,7 +84,7 @@ export function WeekTable(props: { week: SppWeek; plans: CellPlan[]; holidays: H
                   const p = ps.find((x) => x.date === d);
                   if (!p) return <td class="cell empty" />;
                   return (
-                    <td class={`cell ${p.state}${p.key === selected ? " selected" : ""}`} onClick={() => props.onCell(p.key)}>
+                    <td class={`cell ${p.state}${p.key === selected ? " selected" : ""}`} data-key={p.key} onClick={() => props.onCell(p.key)}>
                       {p.state === "same" ? label(p) : <span class="pill">{label(p)}</span>}
                     </td>
                   );

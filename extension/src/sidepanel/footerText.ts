@@ -10,22 +10,24 @@ const STOPPED: Record<Exclude<Stopped, null>, string> = {
   access: "Flatline: click anywhere to wake me up.",
   locked: "Nothing will be written.",
   noSheet: "The panel follows the timesheet open in the SPP tab.",
-  noFolder: "⚙ → Data folder → Choose…",
+  noFolder: "⚙ → Data → Folder → Choose…",
 };
 
 const fmt = (h: number) => String(Math.round(h * 100) / 100);
 const day = (d: string) => new Date(d + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric" });
 /** "4: Client Issue/Ticket Support - Non-Billable [Prof. Services]" → "Client Issue/Ticket Support". */
-const short = (task: string) => task.replace(/^\d+:\s*/, "").replace(/\s*[[(-].*$/, "");
+const short = (task: string) => task.replace(/^\d+:\s*/, "").replace(/\s+[-[(].*$/, "");
 const hours = (c: CellPlan["spp"]) => (c ? `${fmt(c.hours)} h` : "none");
 const more = (n: number) => (n > 0 ? ` · +${n} more` : "");
 const rows = (n: number) => `${n} empty row${n === 1 ? "" : "s"}`;
 
-/** Order: stopped → running work → what to do next / what Sync will do → the last result. */
+/** Order: a notice (SPP's own page message, or "SPP saved, click to finish") → stopped → running
+ *  work → what to do next / what Sync will do → the last result. */
 export function line2(s: {
   stopped: Stopped; busy: boolean; activity: string | null; look: Look;
-  plans: CellPlan[]; removing: number[]; week: SppWeek | null; status: string | null;
+  plans: CellPlan[]; removing: number[]; week: SppWeek | null; status: string | null; notice?: string | null;
 }): Line2 {
+  if (s.notice) return { text: s.notice, kind: "result" };
   if (s.stopped) return { text: STOPPED[s.stopped], kind: "next" };
   if (s.activity) return { text: s.activity, kind: "activity" };
   if (s.look === "ready") {

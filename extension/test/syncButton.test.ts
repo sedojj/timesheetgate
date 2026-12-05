@@ -51,7 +51,7 @@ describe("hintOf", () => {
   });
   test("not in the project list", () => {
     expect(hintOf(p("invalid", "unknown_line"), ["e1"], W, CATALOG)).toBe(
-      'Not in your project list: ⚙ → Sync project list, or timelog edit e1 --project "…" --task "…"');
+      'Not in your project list: ⚙ → Project list → Sync now, or timelog edit e1 --project "…" --task "…"');
   });
   test("duplicate SPP lines are fixed in SPP", () => {
     expect(hintOf(p("invalid", "duplicate"), [], W, CATALOG)).toBe(

@@ -10,7 +10,9 @@ const GAP = 6, EDGE = 8;
 /** Under the cell, or above it when there is no room below; centred on it, inside the panel. */
 export function popupPosition(cell: Box, view: { width: number; height: number }, size: { width: number; height: number }) {
   const below = cell.bottom + GAP;
-  const top = below + size.height <= view.height - EDGE ? below : Math.max(EDGE, cell.top - GAP - size.height);
+  const above = cell.top - GAP - size.height;
+  const want = below + size.height <= view.height - EDGE ? below : above;
+  const top = Math.max(EDGE, Math.min(want, view.height - size.height - EDGE)); // inside the panel, even for an off-screen cell
   const left = Math.max(EDGE, Math.min(cell.left + cell.width / 2 - size.width / 2, view.width - size.width - EDGE));
   return { top, left };
 }
@@ -49,9 +51,12 @@ export function CellPopup(props: { plan: CellPlan; hint: string | null; onClose(
       { width, height: box.current.offsetHeight || 90 }));
   }, [plan.key]);
   useEffect(() => {
-    const click = (e: Event) => { if (!(e.target as HTMLElement).closest?.("td.cell, .popup")) props.onClose(); };
+    // Line 2's problem opens another cell: not a click elsewhere.
+    const click = (e: Event) => { if (!(e.target as HTMLElement).closest?.("td.cell, .popup, .next.problem")) props.onClose(); };
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") props.onClose(); };
-    const scroll = () => props.onClose();
+    // Scrolling closes it, except the scroll that brings its cell into view as it opens.
+    const opened = Date.now();
+    const scroll = () => { if (Date.now() - opened > 400) props.onClose(); };
     document.addEventListener("click", click);
     document.addEventListener("keydown", key);
     window.addEventListener("scroll", scroll, { capture: true });

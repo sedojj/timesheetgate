@@ -20,7 +20,7 @@ describe("line2", () => {
     ["access", { stopped: "access" }, "Flatline: click anywhere to wake me up."],
     ["locked", { stopped: "locked" }, "Nothing will be written."],
     ["no timesheet", { stopped: "noSheet", week: null }, "The panel follows the timesheet open in the SPP tab."],
-    ["no folder", { stopped: "noFolder", week: null }, "⚙ → Data folder → Choose…"],
+    ["no folder", { stopped: "noFolder", week: null }, "⚙ → Data → Folder → Choose…"],
     ["in sync", {}, "Submit in SPP when the week is complete."],
   ] as const)("%s", (_, more, text) => {
     expect(line2({ ...base, ...more } as any).text).toBe(text);
@@ -74,5 +74,20 @@ describe("heartbeatMode", () => {
   test("stopped is a flatline, even while busy; busy beats fast; else calm", () => {
     expect([heartbeatMode({ stopped: "unsaved", busy: true }), heartbeatMode({ stopped: null, busy: true }), heartbeatMode({ stopped: null, busy: false })])
       .toEqual(["flat", "fast", "calm"]);
+  });
+});
+
+describe("line2: names and notices", () => {
+  test("a task name is cut only at ' -', ' [' or ' (' — not inside a hyphenated word", () => {
+    const plans = [p("toSpp", "12: Pre-Sales Support - Non-Billable [Prof. Services]", "2026-10-15", { local: c(2) })];
+    expect(line2({ ...base, look: "ready", plans }).text).toBe("Thu 15 · Pre-Sales Support: 2 h → SPP");
+    expect(line2({ ...base, look: "ready", plans: [p("toSpp", "3: E-invoicing(Build)", "2026-10-15", { local: c(1) })] }).text)
+      .toBe("Thu 15 · E-invoicing(Build): 1 h → SPP");
+  });
+
+  test("a notice (SPP's page message, or SPP saved and waits for a click) wins over everything", () => {
+    expect(line2({ ...base, stopped: "access", notice: "Saved to SPP. Click anywhere to finish the Sync record in your folder." }).text)
+      .toBe("Saved to SPP. Click anywhere to finish the Sync record in your folder.");
+    expect(line2({ ...base, look: "ready", notice: "The timesheet was saved." })).toEqual({ text: "The timesheet was saved.", kind: "result" });
   });
 });

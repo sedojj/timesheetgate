@@ -40,7 +40,7 @@ export function hintOf(p: CellPlan, ids: string[], weekStart: string, catalog: C
       return each((id) => `timelog edit ${id} --time-type "…" (allowed for this task: ${allowed.join(", ")})`);
     }
     case "unknown_line":
-      return each((id) => `Not in your project list: ⚙ → Sync project list, or timelog edit ${id} --project "…" --task "…"`);
+      return each((id) => `Not in your project list: ⚙ → Project list → Sync now, or timelog edit ${id} --project "…" --task "…"`);
     case "duplicate":
       return "Several SPP lines for this task hold hours: merge them into one line in SPP.";
     default:

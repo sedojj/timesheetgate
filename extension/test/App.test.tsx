@@ -42,6 +42,9 @@ function fakeApi(w: SppWeek | null, entries: LocalEntry[], after?: SppWeek | nul
   return api;
 }
 
+/** What SPP held at the last Sync: `hours` on Monday 12 on line T. */
+const lastSyncAt = (hours: number) =>
+  ({ base: { week_start: DAYS[0], synced_at: "x", cells: { [[P, T, Y, "2026-10-12"].join("\u001f")]: { hours, description: "d", note: "n" } } } });
 const flush = () => new Promise<void>((r) => setTimeout(r, 0));
 async function mount(api: Api) {
   const root = document.createElement("div");
@@ -212,6 +215,23 @@ describe("footer", () => {
     expect($(await mount(api), "div.footer button.sync")).not.toBeNull();
   });
 
+  test("line 2's problem opens that cell also while another cell's popup is open", async () => {
+    const KEY = [P, T, Y, "2026-10-12"].join("\u001f");
+    const w = week(3);
+    w.lines.push(line(C, { "2026-10-13": { hours: 1, description: "d", note: "n", col: 6, origId: 9 } }, 2));
+    const root = await mount(fakeApi(w, [entry(2), entry(1, { id: "e9", task: C, date: "2026-10-13" })], undefined,
+      { base: { week_start: DAYS[0], synced_at: "x", cells: { [KEY]: { hours: 2, description: "d", note: "n" } } } }));
+    await click($(root, "td.cell.same")); // C's cell, in sync
+    await click($(root, "div.footer p.next.problem")); // T's conflict
+    expect([$(root, "td.cell.selected")?.className, !!$(root, ".popup")]).toEqual(["cell sppChanged selected", true]);
+  });
+
+  test("SPP's own page message shows on line 2", async () => {
+    const w = { ...week(2), message: "The timesheet was saved." };
+    const root = await mount(fakeApi(w, [entry(3)]));
+    expect($(root, "div.footer p.next").textContent).toBe("The timesheet was saved.");
+  });
+
   test("the top poll line is gone; the heartbeat is in the footer", async () => {
     const root = await mount(fakeApi(week(2), [entry(2)]));
     expect([$(root, ".ticker"), !!$(root, "div.footer .heartbeat")]).toEqual([null, true]);
@@ -340,7 +360,7 @@ describe("data folder", () => {
     expect(calls(api, "week")).toHaveLength(0);
     expect($(root, ".setup").textContent).toContain("Set up Timesheetgate");
     expect([syncBtn(root).textContent, syncBtn(root).dataset.icon, $(root, "div.footer p.next").textContent])
-      .toEqual(["Set up first", "⚙", "⚙ → Data folder → Choose…"]);
+      .toEqual(["Set up first", "⚙", "⚙ → Data → Folder → Choose…"]);
     await click($(root, "button.setup-gear"));
     await click(btn(root, "Choose…"));
     expect(api.folder.choose).toHaveBeenCalled();
@@ -463,6 +483,8 @@ describe("data folder", () => {
     expect(api.save).toHaveBeenCalledTimes(1);
     expect(root.textContent).toContain("Click anywhere");
     expect(syncBtn(root).disabled).toBe(true);
+    expect($(root, "div.footer p.next").textContent).toBe("Saved to SPP. Click anywhere to finish the Sync record in your folder.");
+    expect(syncBtn(root).classList.contains("busy")).toBe(false); // waiting for you, not working
     await click($(root, ".bar"));
     const [first, second] = calls(api, "save_load").filter((m: any) => m.base);
     expect(second).toEqual(first);
@@ -671,6 +693,31 @@ describe("opening another timesheet", () => {
       await later(2 * 60e3);
       expect(fetched(api)).toEqual(["2026-10-11", "2026-10-11"]);
     }));
+});
+
+describe("removing empty rows", () => {
+  test("a week whose hours are in sync but with an empty line: Sync removes it with no writes", async () => {
+    const w = week(2);
+    w.lines.push(line(C, {}, 2));
+    const api = fakeApi(w, [entry(2)], week(2), lastSyncAt(2));
+    const root = await mount(api);
+    expect([syncBtn(root).textContent, syncBtn(root).disabled]).toEqual(["← Sync: remove 1 empty row", false]);
+    await click(syncBtn(root));
+    expect(api.save.mock.calls[0][0]).toEqual([]);
+    expect(syncBtn(root).textContent).toBe("✓ In sync with SPP");
+    await openSettings(root);
+    expect(sheetLog(root)).toContain("Saved: SPP kept 0 cell(s), 1 empty row(s) deleted.");
+  });
+
+  test("an empty row SPP still shows after the save is not logged as deleted", async () => {
+    const w = week(2);
+    w.lines.push(line(C, {}, 2));
+    const api = fakeApi(w, [entry(2)], w, lastSyncAt(2)); // SPP answers with the row still there
+    const root = await mount(api);
+    await click(syncBtn(root));
+    await openSettings(root);
+    expect(sheetLog(root)).toContain("SPP still shows 1 empty row(s).");
+  });
 });
 
 describe("new lines in one Sync", () => {

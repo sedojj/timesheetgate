@@ -117,10 +117,17 @@ export function App({ api }: { api: Api }) {
     api.host({ cmd: "append_log", lines: [`${localIso(now)} ${now.toTimeString().slice(0, 8)} ${line}`] }).catch(() => {});
   };
   const [busy, setBusy] = useState(false);
+  const [waiting, setWaiting] = useState(false); // SPP saved; the Sync record waits for the click that restores access
   const [selected, setSelected] = useState<string | null>(null);
   const [tick, setTick] = useState(0); // one per check: the heartbeat beats on it
   const [unsaved, setUnsaved] = useState(false);
   const closePopup = useCallback(() => setSelected(null), []);
+  /** Line 2's problem: bring its cell into view (it may be below, or behind the footer), then open it. */
+  function showCell(key: string) {
+    const td = [...document.querySelectorAll<HTMLElement>("td.cell[data-key]")].find((t) => t.dataset.key === key);
+    td?.scrollIntoView?.({ block: "center" });
+    setSelected(key);
+  }
   const [access, setAccess] = useState<FolderState | "checking">(api.folder ? "checking" : "granted");
   const [folderName, setFolderName] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -427,7 +434,11 @@ export function App({ api }: { api: Api }) {
         return;
       }
       const week = r.week;
-      logStep(`Saved: SPP kept ${writes.length} cell(s)${removing.length ? `, ${removing.length} empty row(s) deleted` : ""}.`);
+      // Count only rows SPP really dropped: the empty rows its answer still shows were not deleted.
+      const left = Math.min(removing.length, rowsToDelete(week, []).length);
+      const deleted = removing.length - left;
+      logStep(`Saved: SPP kept ${writes.length} cell(s)${deleted ? `, ${deleted} empty row(s) deleted` : ""}.`);
+      if (left) logStep(`SPP still shows ${left} empty row(s).`);
       const now = new Date().toISOString();
       const base = baseOf(week, now);
       const msg = {
@@ -448,7 +459,8 @@ export function App({ api }: { api: Api }) {
         if (!(e instanceof LostAccess)) throw e;
         waiting = true;
         setStatus("Saved to SPP. Click anywhere to finish the Sync record in your folder.");
-        retryRef.current = () => finish().catch(fail).finally(() => setBusy(false));
+        setWaiting(true);
+        retryRef.current = () => finish().catch(fail).finally(() => { setBusy(false); setWaiting(false); });
         setAccess("prompt");
       }
     } catch (e) {
@@ -469,22 +481,23 @@ export function App({ api }: { api: Api }) {
 
   /** The footer for every screen; `f` says what its button and line 2 show there. */
   function footer(f: { look: Look; label: string; enabled: boolean; stopped: Stopped; setup?: boolean; locked?: boolean;
-    plans?: CellPlan[]; removing?: number[]; week?: SppWeek | null; result?: boolean }) {
+    plans?: CellPlan[]; removing?: number[]; week?: SppWeek | null; result?: boolean; notice?: string | null }) {
     return (
       <Footer
         look={f.look}
         icon={iconOf(f.look, { locked: !!f.locked, busy, setup: !!f.setup })}
         label={f.label}
         enabled={f.enabled}
-        spinning={slow}
+        spinning={slow && !waiting}
         locked={!!f.locked}
         line2={line2({
           stopped: f.stopped, busy, activity: slow ? activity : null, look: f.look,
           plans: f.plans ?? [], removing: f.removing ?? [], week: f.week ?? null, status: f.result ? status : null,
+          notice: waiting ? status : f.notice ?? null,
         })}
         heartbeat={{ mode: heartbeatMode({ stopped: f.stopped, busy }), tick, periodMs: POLL_MS }}
         onSync={() => sync()}
-        onCell={(key) => setSelected(key)}
+        onCell={showCell}
         onSettings={() => setSettingsOpen(true)}
       />
     );
@@ -529,7 +542,7 @@ export function App({ api }: { api: Api }) {
         look: button.look, locked: week.locked, enabled: button.enabled,
         label: week.locked ? "🔒 Submitted or approved" : unsaved ? "Save or discard your edits in SPP first" : button.label,
         stopped: access === "prompt" ? "access" : unsaved ? "unsaved" : week.locked ? "locked" : null,
-        plans, removing: [...removing], week, result: true,
+        plans, removing: [...removing], week, result: true, notice: week.message,
       })}
     </div>
   );
