@@ -77,7 +77,7 @@ const api: Api = {
     };
     return msg.cmd === "stamp" ? { ok: true, stamp: "1" } : { ok: true };
   },
-  catalog: async () => CATALOG,
+  catalog: async () => ({ skipped: true }), // the demo has no SPP page to ask
   save: async () => ({ errors: [], message: null, week: WEEK }),
   reload: async () => {},
   unsaved: async () => false,

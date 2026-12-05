@@ -57,9 +57,12 @@ tr.removing td.line small { font-style: italic; }
 @media (max-height: 700px) { .footer { --btn: 68px; --gap: 10px; } }
 /* The divider runs through the middle of the button and bends around it (the half circle below). */
 .footer::before { content: ""; position: absolute; left: 0; right: 0; top: var(--ring); border-top: 1px solid #e3e6ea; }
-.footer > button.gear { position: absolute; top: calc(var(--ring) + 6px); right: 6px; z-index: 3; margin: 0; padding: 2px 6px;
-  border: none; border-radius: 8px; background: none; font-size: 20px; color: #4b5563; cursor: pointer; }
-.footer > button.gear:hover { background: #f3f4f6; color: #111827; }
+.footer > button.gear { position: absolute; top: calc(var(--ring) + 8px); right: 8px; z-index: 3; display: grid; place-items: center;
+  width: 34px; height: 34px; margin: 0; padding: 0; border: 1px solid #d5d9df; border-radius: 50%; font-size: 19px; line-height: 1;
+  color: #4b5563; cursor: pointer; background: radial-gradient(circle at 35% 30%, #ffffff, #e9ecf0 75%);
+  box-shadow: 0 2px 5px rgba(17, 24, 39, 0.16), inset 0 -2px 3px rgba(17, 24, 39, 0.06); transition: transform 0.15s, box-shadow 0.15s; }
+.footer > button.gear:hover { color: #111827; transform: rotate(30deg); box-shadow: 0 3px 8px rgba(17, 24, 39, 0.22), inset 0 -2px 3px rgba(17, 24, 39, 0.06); }
+.footer > button.gear:active { transform: rotate(30deg) scale(0.95); box-shadow: 0 1px 2px rgba(17, 24, 39, 0.2), inset 0 2px 3px rgba(17, 24, 39, 0.12); }
 .launch { position: relative; padding-top: 14px; }
 .launch::before { content: ""; position: absolute; top: 0; left: 50%; width: calc(var(--ring) * 2); height: calc(var(--ring) * 2);
   margin-left: calc(var(--ring) * -1); border-radius: 50%; background: #fff; border: 1px solid #e3e6ea; box-sizing: border-box;
