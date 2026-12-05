@@ -1,14 +1,19 @@
 // Side panel: the open SPP week next to entries.csv, and one Sync button. Never submits, and
 // never edits entries.csv: people and agents do that with the timelog command.
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { baseOf, cellKey, plan, settle, writesOf } from "../core/plan";
+import { rowsToDelete } from "../core/saveBody";
 import type { Holiday } from "../core/holidays";
-import type { Meeting } from "../core/meetings";
 import { snapshotOf } from "../core/snapshot";
 import type { Catalog, CellPlan, LocalEntry, Resolved, SaveResult, SppWeek, Write } from "../core/types";
 import type { Folder, FolderState } from "./folder";
-import { DayView } from "./DayView";
-import { hintOf, syncButton } from "./syncButton";
+import { CellPopup } from "./CellPopup";
+import { Footer } from "./Footer";
+import { SettingsSheet } from "./Settings";
+import { WeekTable } from "./WeekTable";
+import { iconOf, line2, type Stopped } from "./footerText";
+import { heartbeatMode } from "./Heartbeat";
+import { hintOf, syncButton, type Look } from "./syncButton";
 
 export type Api = {
   week(): Promise<SppWeek | null>;
@@ -41,12 +46,10 @@ type Alias = { project: string; task?: string; time_type?: string };
 type Data = {
   week: SppWeek; entries: LocalEntry[]; plans: CellPlan[]; catalog: Catalog; aliases: Record<string, Alias>;
   holidays: Holiday[]; // days off this week, from the calendar file
-  meetings: Meeting[]; // this week's meetings, with "used"
   resolved: Resolved; // this week's resolve records (timelog resolve), used for the plan and then dropped
 };
 const DAY_MS = 24 * 3600 * 1000;
 const POLL_MS = 5000;
-const isWeekend = (d: string) => [0, 6].includes(new Date(d + "T12:00:00").getDay());
 const SEP = "\u001f";
 const fmt = (h: number) => String(Math.round(h * 100) / 100);
 
@@ -88,39 +91,6 @@ function notKept(writes: Write[], saved: SppWeek): string[] {
     .map((w) => `${w.project} / ${w.task} ${w.date}`);
 }
 
-function label(p: CellPlan): string {
-  const v = (c: CellPlan["spp"]) => (c ? fmt(c.hours) : "–");
-  switch (p.state) {
-    case "same": return v(p.spp);
-    case "toSpp": return `←${v(p.local)}`; // the panel sits right of SPP: "to SPP" points at it
-    case "sppChanged": return `SPP ${v(p.spp)}`;
-    case "invalid": return `!${v(p.local)}`;
-  }
-}
-
-const DAY_TARGET = 8;
-
-/** Totals count the timelog: it is what goes to SPP unless you keep SPP's changes. */
-const afterSync = (p: CellPlan): number => p.local?.hours ?? 0;
-
-/** One cell in one line: hours · description · note; `who` labels it when two are shown. */
-function Entry(props: { who?: string; cell: CellPlan["spp"] }) {
-  const c = props.cell;
-  return (
-    <div class="entry">
-      {props.who && <span class="who">{props.who} </span>}
-      {c ? (
-        <>
-          <b>{fmt(c.hours)} h</b>
-          {c.description && ` · ${c.description}`}
-          {c.note && <span class="note">{` · ${c.note}`}</span>}
-        </>
-      ) : (
-        <span class="none">none</span>
-      )}
-    </div>
-  );
-}
 
 const localIso = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -139,9 +109,8 @@ export function App({ api }: { api: Api }) {
   const [data, setData] = useState<Data | null>(null);
   const [status, setStatus] = useState<string>("Loading…");
   const [errors, setErrors] = useState<string[]>([]);
-  const [showLog, setShowLog] = useState(() => localStorage.getItem("timelog.showLog") === "1");
-  const [log, setLog] = useState<string[]>([]); // Sync steps, for "Show Sync log" in ⚙
-  /** One Sync step: shown under "Show Sync log", and saved to sync-log.txt in the data folder. */
+  const [log, setLog] = useState<string[]>([]); // Sync steps, shown in ⚙ → Sync log
+  /** One Sync step: shown in ⚙ → Sync log, and saved to sync-log.txt in the data folder. */
   const logStep = (line: string) => {
     const now = new Date();
     setLog((l) => [...l, `${now.toTimeString().slice(0, 8)} ${line}`].slice(-200));
@@ -149,9 +118,9 @@ export function App({ api }: { api: Api }) {
   };
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
-  const [tick, setTick] = useState(0); // restarts the ticker line on every check
+  const [tick, setTick] = useState(0); // one per check: the heartbeat beats on it
   const [unsaved, setUnsaved] = useState(false);
-  const [dayOpen, setDayOpen] = useState<string | null>(null); // the day view shows this date
+  const closePopup = useCallback(() => setSelected(null), []);
   const [access, setAccess] = useState<FolderState | "checking">(api.folder ? "checking" : "granted");
   const [folderName, setFolderName] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -164,6 +133,13 @@ export function App({ api }: { api: Api }) {
   const pendingRef = useRef(false); // an update arrived during a sync
   const loadingRef = useRef(false);
   const [loading, setLoading] = useState(false); // loadingRef for the button: Sync waits for a running load
+  const [activity, setActivity] = useState<string | null>(null); // what is running now (line 2)
+  const [slow, setSlow] = useState(false); // a load or Sync running for more than 0.3 s: spin the ring
+  useEffect(() => {
+    if (!loading && !busy) return setSlow(false);
+    const t = setTimeout(() => setSlow(true), 300);
+    return () => clearTimeout(t);
+  }, [loading, busy]);
   const accessRef = useRef(access);
   const retryRef = useRef<(() => Promise<void>) | null>(null); // runs after the click that restores access
   const calUrlRef = useRef<string | null>(null); // the stored address
@@ -187,13 +163,13 @@ export function App({ api }: { api: Api }) {
     setLoading(true);
     setErrors([]);
     try {
+      setActivity("Reading the SPP timesheet…");
       const week = await api.week();
       weekStartRef.current = week?.days[0] ?? null;
       fetchIfStale(); // the shown week, unless fetched within the hour (in the background: it takes seconds)
       // Another timesheet opened in SPP: what was open belongs to the previous week.
       if (week && timesheetRef.current !== null && timesheetRef.current !== week.timesheetId) {
         setSelected(null);
-        setDayOpen(null);
       }
       if (week) timesheetRef.current = week.timesheetId;
       if (!week) {
@@ -201,6 +177,7 @@ export function App({ api }: { api: Api }) {
         setStatus("Open a timesheet in SuiteProjects Pro.");
         return;
       }
+      setActivity("Reading entries.csv and the last Sync…");
       const r = await host(api, { cmd: "week", start: week.days[0], timesheet_id: week.timesheetId });
       stampRef.current = r.stamp ?? null;
       let catalog: Catalog = r.projects;
@@ -209,7 +186,7 @@ export function App({ api }: { api: Api }) {
       // reload, since each attempt keeps the SPP tab busy (⚙ Sync project list still forces one).
       if (forceCatalog || (stale(catalog) && !catalogTriedRef.current)) {
         catalogTriedRef.current = true;
-        setStatus("Loading your projects from SPP…");
+        setActivity("Loading your projects from SPP…");
         try {
           catalog = await api.catalog();
           await host(api, { cmd: "save_projects", catalog });
@@ -219,9 +196,10 @@ export function App({ api }: { api: Api }) {
       }
       const resolved: Resolved = r.resolved ?? {};
       const plans = plan(week, r.entries, r.base, { resolved, catalog });
-      setData({ week, entries: r.entries, plans, catalog, aliases: r.aliases ?? {}, holidays: r.holidays ?? [], meetings: r.meetings ?? [], resolved });
+      setData({ week, entries: r.entries, plans, catalog, aliases: r.aliases ?? {}, holidays: r.holidays ?? [], resolved });
       // For agents: what SPP holds now; the base where SPP and the timelog agree; the records used.
       const now = new Date().toISOString();
+      setActivity("Writing SPP's copy for your agents…");
       const saved = await host(api, {
         cmd: "save_load", week_start: week.days[0], timesheet_id: week.timesheetId,
         snapshot: snapshotOf(week, now), base: settle(plans, r.base, week.days[0], now), seen: resolved,
@@ -237,6 +215,7 @@ export function App({ api }: { api: Api }) {
     } finally {
       loadingRef.current = false;
       setLoading(false);
+      setActivity(null);
       loadedRef.current = true;
       if (pendingRef.current && !holdRef.current) {
         pendingRef.current = false; // an update arrived while loading
@@ -351,48 +330,19 @@ export function App({ api }: { api: Api }) {
   }
 
 
-  const settings = (
-    <>
-      <button class="gear" title="Settings" onClick={() => setSettingsOpen(!settingsOpen)}>⚙</button>
-      {settingsOpen && (
-        <div class="details settings">
-          {api.folder && (
-            <div>
-              Folder: <b>{folderName ?? "none"}</b> <button onClick={chooseFolder}>Change folder</button>
-              <br />
-              <small>The timelog command uses ~/Timesheetgate. For another folder, set TIMELOG_HOME to it.</small>
-            </div>
-          )}
-          <br />
-          <button disabled={busy || !data} onClick={() => load(true)}>Sync project list</button>
-          <label class="option">
-            <input type="checkbox" name="show_log" checked={showLog} onClick={() => {
-              localStorage.setItem("timelog.showLog", showLog ? "0" : "1");
-              setShowLog(!showLog);
-            }} />
-            Show Sync log
-          </label>
-          {api.calendar && (
-            <div class="calendar">
-              <label>
-                Calendar script address (see the README)
-                <input name="calendar_url" value={calUrl} onInput={(e) => setCalUrl(e.currentTarget.value)} />
-              </label>
-              <button onClick={saveCalendarUrl}>Save address</button>
-            </div>
-          )}
-        </div>
-      )}
-    </>
+  const settings = settingsOpen && (
+    <SettingsSheet
+      onClose={() => setSettingsOpen(false)}
+      folder={api.folder ? { name: folderName, onChoose: chooseFolder } : null}
+      projects={{ updated: data?.catalog?.updated ?? null, disabled: busy || !data, onSync: () => load(true) }}
+      calendar={api.calendar ? {
+        url: calUrl, onUrl: setCalUrl, onSave: saveCalendarUrl, saved: calSaved, info: calInfo,
+        onRefresh: refreshCalendar, fetching: calInfo === "Fetching the calendar…",
+      } : null}
+      log={log}
+    />
   );
 
-  // First thing when filling a day: the meetings of the week, so agents can suggest entries.
-  const calendarLine = calSaved && (
-    <p class="calendar-line">
-      <b>Calendar:</b> {calInfo ?? "not fetched yet."}{" "}
-      <button disabled={calInfo === "Fetching the calendar…"} onClick={refreshCalendar}>Refresh calendar</button>
-    </p>
-  );
 
   // Chrome keeps the grant for good only after "Allow on every visit", which it offers in a tab.
   const bar = (
@@ -410,22 +360,27 @@ export function App({ api }: { api: Api }) {
   );
 
   if (access !== "granted" && !data) {
+    // Before the first setup, the same layout: a big ⚙ where the timesheet goes, the footer below.
+    const setup = access === "none" || access === "denied";
     return (
-      <div>
+      <div class="view">
         {settings}
-        {access === "checking" && <p>Loading…</p>}
         {access === "prompt" && bar}
-        {(access === "none" || access === "denied") && (
-          <>
+        {setup && (
+          <div class="setup">
+            <button class="setup-gear" title="Settings" onClick={() => setSettingsOpen(true)}>⚙</button>
+            <b>Set up Timesheetgate</b>
+            <p>Choose the folder for your timesheet file (entries.csv) in Settings.</p>
+            <small>Suggested: a folder named Timesheetgate in your home folder — the timelog command uses ~/Timesheetgate.</small>
             {access === "denied" && <p class="error">Chrome did not allow access to the folder {folderName}.</p>}
-            <p>
-              Choose the folder for your timesheet file (entries.csv). Suggested: create a folder named Timesheetgate
-              in your home folder — the timelog command uses ~/Timesheetgate.
-            </p>
-            <button onClick={chooseFolder}>Choose folder</button>
-          </>
+          </div>
         )}
         {errors.map((e) => <p class="error">{e}</p>)}
+        {footer({
+          look: "neutral", setup, enabled: false,
+          label: setup ? "Set up first" : access === "checking" ? "Loading…" : "Click anywhere to load your timesheet file",
+          stopped: setup ? "noFolder" : access === "prompt" ? "access" : null,
+        })}
       </div>
     );
   }
@@ -437,12 +392,14 @@ export function App({ api }: { api: Api }) {
     setErrors([]);
     let waiting = false; // SPP is saved; the base waits for the click that restores access
     try {
+      setActivity("Checking SPP's page for unsaved edits…");
       if (await api.unsaved?.()) {
         const fields = (await api.whyUnsaved?.().catch(() => [])) ?? [];
         logStep(`SPP reports unsaved changes${fields.length ? ` in ${fields.join(", ")}` : ""}; Sync stopped (save or discard them in SPP).`);
         setUnsaved(true);
         return;
       }
+      setActivity("Reading SPP's grid again…");
       const current = await api.week();
       if (!current || signature(current) !== signature(data.week)) {
         logStep("SPP's grid differs from what the panel loaded; Sync stopped and the panel reloads.");
@@ -452,8 +409,9 @@ export function App({ api }: { api: Api }) {
       }
       const writes = writesOf(data.plans);
       logStep(`Sync: ${writes.length} cell(s) to save, ${newLines(writes, data.week)} new line(s), ${data.week.emptyRows.length} empty row(s) in SPP.`);
-      if (!writes.length) return;
-      setStatus(`Saving ${writes.length} cell(s) to SPP…`);
+      const removing = rowsToDelete(data.week, writes);
+      if (!writes.length && !removing.length) return;
+      setActivity(writes.length ? `Saving ${writes.length} cell(s) to SPP…` : `Removing ${removing.length} empty row(s) in SPP…`);
       const r = await api.save(writes, data.catalog);
       for (const line of r.debug ?? []) logStep(line);
       if (r.errors.length || !r.week) {
@@ -469,7 +427,7 @@ export function App({ api }: { api: Api }) {
         return;
       }
       const week = r.week;
-      logStep(`Saved: SPP kept ${writes.length} cell(s).`);
+      logStep(`Saved: SPP kept ${writes.length} cell(s)${removing.length ? `, ${removing.length} empty row(s) deleted` : ""}.`);
       const now = new Date().toISOString();
       const base = baseOf(week, now);
       const msg = {
@@ -477,6 +435,7 @@ export function App({ api }: { api: Api }) {
         snapshot: snapshotOf(week, now), base, seen: data.resolved,
       };
       const finish = async () => {
+        setActivity("Writing the Sync record to your folder…");
         const saved = await host(api, msg);
         if (saved.stamp) stampRef.current = saved.stamp;
         setData({ ...data, week, resolved: {}, plans: plan(week, data.entries, base, { catalog: data.catalog }) });
@@ -495,6 +454,7 @@ export function App({ api }: { api: Api }) {
     } catch (e) {
       fail(e);
     } finally {
+      setActivity(null);
       if (!waiting) {
         setBusy(false);
         holdRef.current = false;
@@ -506,156 +466,71 @@ export function App({ api }: { api: Api }) {
     }
   }
 
-  const ticker = (
-    <div
-      key={tick}
-      data-tick={tick}
-      class={`ticker${unsaved ? " unsaved" : access === "prompt" ? " off" : holdRef.current ? " held" : ""}`}
-      style={{ animationDuration: `${POLL_MS}ms` }}
-    />
-  );
+
+  /** The footer for every screen; `f` says what its button and line 2 show there. */
+  function footer(f: { look: Look; label: string; enabled: boolean; stopped: Stopped; setup?: boolean; locked?: boolean;
+    plans?: CellPlan[]; removing?: number[]; week?: SppWeek | null; result?: boolean }) {
+    return (
+      <Footer
+        look={f.look}
+        icon={iconOf(f.look, { locked: !!f.locked, busy, setup: !!f.setup })}
+        label={f.label}
+        enabled={f.enabled}
+        spinning={slow}
+        locked={!!f.locked}
+        line2={line2({
+          stopped: f.stopped, busy, activity: slow ? activity : null, look: f.look,
+          plans: f.plans ?? [], removing: f.removing ?? [], week: f.week ?? null, status: f.result ? status : null,
+        })}
+        heartbeat={{ mode: heartbeatMode({ stopped: f.stopped, busy }), tick, periodMs: POLL_MS }}
+        onSync={() => sync()}
+        onCell={(key) => setSelected(key)}
+        onSettings={() => setSettingsOpen(true)}
+      />
+    );
+  }
 
   if (!data) {
+    // Same layout as the week: the footer at the bottom, its lines in place.
+    const noSheet = status === "Open a timesheet in SuiteProjects Pro.";
     return (
-      <div>
-        {ticker}
+      <div class="view">
         {settings}
-        <p>{status}</p>
-        {calendarLine}
+        {access === "prompt" && bar}
         {errors.map((e) => <p class="error">{e}</p>)}
         {errors.length > 0 && <button onClick={() => load()}>Try again</button>}
+        {footer({
+          look: "neutral", enabled: false,
+          label: noSheet ? "Open a timesheet in SuiteProjects Pro" : status || "Loading…",
+          stopped: access === "prompt" ? "access" : noSheet ? "noSheet" : null,
+        })}
       </div>
     );
   }
 
   const { week, plans } = data;
-  // Weekends only when they hold hours, so nothing Sync would change is ever hidden.
-  const days = week.days.filter((d) => !isWeekend(d) || plans.some((p) => p.date === d));
-  // Every SPP line in SPP's order (empty ones too), then lines that exist only locally.
-  const lines = new Map<string, CellPlan[]>(
-    [...week.lines].sort((a, b) => a.row - b.row).map((l) => [[l.project, l.task, l.timeType].join(SEP), []]),
-  );
-  for (const p of plans) {
-    const k = [p.project, p.task, p.timeType].join(SEP);
-    lines.set(k, [...(lines.get(k) ?? []), p]);
-  }
-  // Each project's lines together, projects in the order they first appear.
-  const projectOrder = [...new Set([...lines.keys()].map((k) => k.split(SEP)[0]))];
-  const rows = [...lines].sort(([a], [b]) => projectOrder.indexOf(a.split(SEP)[0]) - projectOrder.indexOf(b.split(SEP)[0]));
-  const button = syncButton(plans, { locked: week.locked, unsaved, busy, loading });
+  // A load keeps the button's look (no jumping); it is only disabled, and the ring spins.
+  const removing = new Set(rowsToDelete(week, writesOf(plans))); // rows Sync deletes (shown greyed)
+  const shown = syncButton(plans, { locked: week.locked, unsaved, busy, loading: false, removals: removing.size });
+  const button = loading && !busy ? { ...shown, enabled: false } : shown;
   const sel = plans.find((p) => p.key === selected);
-  /** A cell and a day exclude each other; clicking the open one closes it. */
-  const selectCell = (key: string) => {
-    setDayOpen(null);
-    setSelected((k) => (k === key ? null : key));
-  };
-  function openDay(d: string) {
-    setSelected(null);
-    setDayOpen((x) => (x === d ? null : d));
-  }
+  /** Clicking the open cell again closes its popup. */
+  const selectCell = (key: string) => setSelected((k) => (k === key ? null : key));
   const hint = sel && hintOf(sel, data.entries.filter((e) => cellKey(e.project, e.task, e.time_type, e.date) === sel.key).map((e) => e.id), week.days[0], data.catalog);
 
   return (
-    <div>
-      {ticker}
+    <div class="view">
       {settings}
       {access === "prompt" && bar}
-      {calendarLine}
-      <table>
-        <thead>
-          <tr>
-            <th class="corner" />
-            {days.map((d) => {
-              const label = new Date(d + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric" });
-              const h = data.holidays.find((x) => x.date === d);
-              return (
-                <th class={`day${h ? " holiday" : ""}${dayOpen === d ? " selected" : ""}`} onClick={() => openDay(d)}>
-                  {h ? `${label} ${h.flag}🎉` : label}
-                </th>
-              );
-            })}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(([k, ps], i) => {
-            const [project, task, timeType] = k.split(SEP);
-            const header = i === 0 || rows[i - 1][0].split(SEP)[0] !== project;
-            return [
-              header && (
-                <tr class="group">
-                  <td colSpan={days.length + 1}>
-                    <span class="project">{project}</span>
-                  </td>
-                </tr>
-              ),
-              <tr>
-                <td class="line">
-                  <b>{task}</b>
-                  <br />
-                  <small>{timeType}</small>
-                </td>
-                {days.map((d) => {
-                  const p = ps.find((x) => x.date === d);
-                  if (!p) return <td class="cell empty" />;
-                  return (
-                    <td class={`cell ${p.state}${p.key === selected ? " selected" : ""}`} onClick={() => selectCell(p.key)}>
-                      {label(p)}
-                    </td>
-                  );
-                })}
-              </tr>,
-            ];
-          })}
-          <tr class="totals">
-            <td>Total</td>
-            {days.map((d) => {
-              const sum = Math.round(plans.filter((p) => p.date === d).reduce((t, p) => t + afterSync(p), 0) * 100) / 100;
-              const tone = isWeekend(d) ? "" : Math.abs(sum - DAY_TARGET) < 0.005 ? " ok" : " short";
-              return <td class={`total${tone}`}>{fmt(sum)}</td>;
-            })}
-          </tr>
-        </tbody>
-      </table>
-      {dayOpen && (() => {
-        const h = data.holidays.find((x) => x.date === dayOpen);
-        return (
-          <DayView
-            date={dayOpen}
-            holiday={h}
-            meetings={data.meetings.filter((m) => m.date === dayOpen)}
-          />
-        );
-      })()}
-      {!sel && !dayOpen && <div class="details hint">Click a cell for details, or a day for its meetings.</div>}
-      {sel && (
-        <div class="details cell-details">
-          {/* The timelog's entry; for a conflict also SPP's, so the difference is visible. */}
-          {sel.state === "sppChanged" ? (
-            <>
-              <Entry who="Timelog" cell={sel.local} />
-              <Entry who="SPP" cell={sel.spp} />
-            </>
-          ) : (
-            <Entry cell={sel.local ?? sel.spp} />
-          )}
-          {hint && (
-            <p class="hint">
-              {hint.split("\n").map((h) => (h.startsWith("timelog ") ? <code>{h}</code> : h)).flatMap((x, i) => (i ? [<br />, x] : [x]))}
-            </p>
-          )}
-        </div>
-      )}
-      {status && <p>{status}</p>}
+      <WeekTable week={week} plans={plans} holidays={data.holidays} selected={selected} onCell={selectCell} />
+      {sel && <CellPopup plan={sel} hint={hint || null} onClose={closePopup} />}
       {errors.map((e) => <p class="error">{e}</p>)}
-      {showLog && (
-        <details class="details sync-log" open>
-          <summary>Sync log</summary>
-          <pre>{log.length ? log.join("\n") : "Nothing yet: the next Sync writes its steps here."}</pre>
-          <button onClick={() => navigator.clipboard?.writeText(log.join("\n"))}>Copy log</button>
-        </details>
-      )}
-      <button class={`sync ${button.look}`} disabled={!button.enabled} onClick={() => sync()}>{button.label}</button>
-      {button.reason && <p class={button.look === "neutral" && unsaved ? "error" : "hint"}>{button.reason}</p>}
+      {footer({
+        look: button.look, locked: week.locked, enabled: button.enabled,
+        label: week.locked ? "🔒 Submitted or approved" : unsaved ? "Save or discard your edits in SPP first" : button.label,
+        stopped: access === "prompt" ? "access" : unsaved ? "unsaved" : week.locked ? "locked" : null,
+        plans, removing: [...removing], week, result: true,
+      })}
     </div>
   );
 }

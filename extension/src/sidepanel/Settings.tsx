@@ -1,0 +1,79 @@
+// Settings: a sheet over the whole panel. Groups DATA, CALENDAR, DIAGNOSTICS; each row is
+// name · value · button, with a help line. ✕, Esc or a click outside the sheet closes it.
+import { useEffect, useRef } from "preact/hooks";
+
+const when = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "never";
+
+export function SettingsSheet(props: {
+  onClose(): void;
+  folder: { name: string | null; onChoose(): void } | null;
+  projects: { updated: string | null; disabled: boolean; onSync(): void };
+  calendar: { url: string; onUrl(v: string): void; onSave(): void; saved: boolean; info: string | null; onRefresh(): void; fetching: boolean } | null;
+  log: string[];
+}) {
+  const sheet = useRef<HTMLDivElement>(null);
+  useEffect(() => sheet.current?.focus(), []); // Esc works at once
+  const { folder, projects, calendar, log } = props;
+  return (
+    <div class="overlay" onClick={(e) => { if (e.target === e.currentTarget) props.onClose(); }}>
+      <div
+        class="sheet settings"
+        ref={sheet}
+        tabIndex={-1}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape") return;
+          e.stopPropagation(); // Esc closes the sheet only, not a cell popup under it
+          props.onClose();
+        }}
+      >
+        <div class="sheet-head">
+          <b>Settings</b>
+          <button class="close" title="Close" onClick={props.onClose}>✕</button>
+        </div>
+        <h5>Data</h5>
+        {folder && (
+          <div class="row">
+            <span class="name">Folder</span>
+            <span class="value"><b>{folder.name ?? "none chosen yet"}</b></span>
+            <button class={folder.name ? "" : "primary"} onClick={folder.onChoose}>{folder.name ? "Change…" : "Choose…"}</button>
+            <small>The timelog command uses ~/Timesheetgate. For another folder, set TIMELOG_HOME to it.</small>
+          </div>
+        )}
+        <div class="row">
+          <span class="name">Project list</span>
+          <span class="value">updated {when(projects.updated)}</span>
+          <button disabled={projects.disabled} onClick={projects.onSync}>Sync now</button>
+          <small>Your SPP projects, tasks and time types, read into projects.json.</small>
+        </div>
+        {calendar && (
+          <>
+            <h5>Calendar</h5>
+            <div class="row">
+              <span class="name">Script address</span>
+              <input class="value" name="calendar_url" placeholder="https://script.google.com/macros/s/…/exec" value={calendar.url}
+                onInput={(e) => calendar.onUrl(e.currentTarget.value)} />
+              <button onClick={calendar.onSave}>Save</button>
+              <small>Your Apps Script web app (see the README). Meetings are saved to calendar/ for your agents.</small>
+            </div>
+            {calendar.saved && (
+              <div class="row">
+                <span class="name">Last fetch</span>
+                <span class="value">{calendar.info ?? "not fetched yet"}</span>
+                <button disabled={calendar.fetching} onClick={calendar.onRefresh}>Refresh</button>
+              </div>
+            )}
+          </>
+        )}
+        <h5>Diagnostics</h5>
+        <div class="row">
+          <span class="name">Sync log</span>
+          <span class="value">{log.length ? `${log.length} steps this session` : "empty"}</span>
+          <button disabled={!log.length} onClick={() => navigator.clipboard?.writeText(log.join("\n"))}>Copy</button>
+          <small>Also kept in sync-log.txt in the data folder.</small>
+          <pre class="log">{log.length ? log.join("\n") : "Nothing yet: the next Sync writes its steps here."}</pre>
+        </div>
+      </div>
+    </div>
+  );
+}

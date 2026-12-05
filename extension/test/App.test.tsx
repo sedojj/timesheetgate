@@ -54,6 +54,8 @@ const $ = (root: HTMLElement, sel: string) => root.querySelector(sel) as HTMLInp
 const btn = (root: HTMLElement, text: string) =>
   [...root.querySelectorAll("button")].find((b) => b.textContent === text) as HTMLButtonElement;
 const syncBtn = (root: HTMLElement) => root.querySelector("button.sync") as HTMLButtonElement;
+const openSettings = (root: HTMLElement) => click($(root, "div.footer button.gear"));
+const sheetLog = (root: HTMLElement) => $(root, ".sheet pre.log").textContent!;
 const click = (el: Element) => act(async () => { (el as HTMLElement).click(); await flush(); });
 const type = (el: HTMLInputElement, v: string) =>
   act(async () => { el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); });
@@ -157,25 +159,26 @@ describe("sync", () => {
     expect(calls(api, "save_load").filter((m: any) => m.base)).toEqual([]);
   });
 
-  test("while a load runs, Sync is neutral and does nothing", async () => {
+  test("while a load runs, Sync keeps its look but is disabled and does nothing", async () => {
     const api = fakeApi(week(null), [entry(3)], week(3));
     const root = await mount(api);
     let release!: () => void;
-    api.catalog = vi.fn(() => new Promise((r) => { release = () => r(FRESH); })); // ⚙ Sync project list takes seconds
+    api.catalog = vi.fn(() => new Promise((r) => { release = () => r(FRESH); })); // ⚙ Sync now takes seconds
     await click(btn(root, "⚙"));
-    await click(btn(root, "Sync project list"));
-    expect([syncBtn(root).className, syncBtn(root).disabled]).toEqual(["sync neutral", true]);
+    await click(btn(root, "Sync now"));
+    expect([syncBtn(root).className, syncBtn(root).disabled]).toEqual(["sync ready", true]);
     await act(async () => { syncBtn(root).disabled = false; syncBtn(root).click(); await flush(); }); // even if clicked
     expect(api.save).not.toHaveBeenCalled();
     await act(async () => { release(); await flush(); await flush(); });
     expect(syncBtn(root).className).toBe("sync ready");
   });
 
-  test("locked week: Sync disabled and neutral, with the reason", async () => {
+  test("locked week: Sync disabled, 🔒, a flatline and why", async () => {
     const api = fakeApi(week(2, true), [entry(3)]);
     const root = await mount(api);
-    expect([syncBtn(root).className, syncBtn(root).disabled]).toEqual(["sync neutral", true]);
-    expect(root.textContent).toContain("Locked: submitted or approved");
+    expect([syncBtn(root).className, syncBtn(root).disabled, syncBtn(root).dataset.icon]).toEqual(["sync neutral locked", true, "🔒"]);
+    expect([syncBtn(root).textContent, $(root, "div.footer p.next").textContent]).toEqual(["🔒 Submitted or approved", "Nothing will be written."]);
+    expect($(root, "div.footer .heartbeat.flat")).not.toBeNull();
     await click(syncBtn(root));
     expect(api.save).not.toHaveBeenCalled();
   });
@@ -200,6 +203,29 @@ describe("sync", () => {
   });
 });
 
+describe("footer", () => {
+  test("the footer is on the week, the no-timesheet and the setup screen", async () => {
+    expect($(await mount(fakeApi(week(2), [entry(2)])), "div.footer button.sync")).not.toBeNull();
+    expect($(await mount(fakeApi(null, [])), "div.footer button.sync")).not.toBeNull();
+    const api = fakeApi(week(2), [entry(2)]);
+    api.folder = { state: vi.fn(async () => "none"), activate: vi.fn(), choose: vi.fn(), name: vi.fn(async () => null) };
+    expect($(await mount(api), "div.footer button.sync")).not.toBeNull();
+  });
+
+  test("the top poll line is gone; the heartbeat is in the footer", async () => {
+    const root = await mount(fakeApi(week(2), [entry(2)]));
+    expect([$(root, ".ticker"), !!$(root, "div.footer .heartbeat")]).toEqual([null, true]);
+  });
+
+  test("a blocked week's first problem on line 2 opens that cell", async () => {
+    const KEY = [P, T, Y, "2026-10-12"].join("\u001f");
+    const root = await mount(fakeApi(week(3), [entry(2)], undefined,
+      { base: { week_start: DAYS[0], synced_at: "x", cells: { [KEY]: { hours: 2, description: "d", note: "n" } } } }));
+    await click($(root, "div.footer p.next.problem"));
+    expect($(root, "td.cell.selected")).not.toBeNull();
+  });
+});
+
 describe("grid", () => {
   test("weekends only when they hold hours; empty SPP lines stay, in SPP's order", async () => {
     const w = week(2);
@@ -211,11 +237,42 @@ describe("grid", () => {
     expect([...root.querySelectorAll("td.line b")].map((b) => b.textContent)).toEqual(["19: Training", T, C, "8: Governance"]);
   });
 
-  test("totals count what SPP holds after Sync; green only at exactly 8 h", async () => {
-    const root = await mount(fakeApi(week(2), [entry(2), entry(6, { id: "e6", task: C }), entry(3, { id: "e7", date: "2026-10-13" })]));
-    const [, mon, tue, wed] = [...root.querySelectorAll("tr.totals td")];
-    expect([mon.textContent, tue.textContent, wed.textContent]).toEqual(["8", "3", "0"]);
-    expect([mon.className, tue.className, wed.className].map((c) => c.split(" ").pop())).toEqual(["ok", "short", "short"]);
+  test("day totals are plain; the week total is green at exactly 40 h", async () => {
+    const forty = [8, 8, 8, 8, 8].map((h, i) => entry(h, { id: `w${i}`, date: DAYS[i + 1] }));
+    const root = await mount(fakeApi(week(null), forty));
+    expect([$(root, "td.week-total").textContent, $(root, "td.week-total").classList.contains("ok")]).toEqual(["Total · 40 h", true]);
+    expect(root.querySelector("td.total.ok, td.total.short")).toBeNull();
+    const short = await mount(fakeApi(week(null), forty.slice(1)));
+    expect([$(short, "td.week-total").textContent, $(short, "td.week-total").classList.contains("ok")]).toEqual(["Total · 32 h", false]);
+  });
+
+  test("a cell Sync changes shows its value in a pill; in-sync cells are plain", async () => {
+    const root = await mount(fakeApi(week(2), [entry(2), entry(3, { id: "e7", date: "2026-10-13" })]));
+    expect([$(root, "td.cell.same .pill"), $(root, "td.cell.toSpp .pill")?.textContent]).toEqual([null, "←3"]);
+  });
+
+  test("an empty line and an empty copy of a line show as their own greyed rows; the line with hours does not", async () => {
+    const w = week(2);
+    w.lines.push({ ...w.lines[0], row: 2, cells: {} }, line(C, {}, 3));
+    const root = await mount(fakeApi(w, [entry(2)]));
+    const greyed = [...root.querySelectorAll("tr.removing td.line")].map((td) => td.textContent);
+    expect(greyed).toEqual([`${T}empty — Sync removes it`, `${C}empty — Sync removes it`]);
+    expect(root.querySelectorAll("tr:not(.removing) td.line").length).toBe(1); // the line with hours stays normal
+  });
+
+  test("a line whose last hours Sync clears is marked; it is deleted with them", async () => {
+    const root = await mount(fakeApi(week(2), [], undefined,
+      { base: { week_start: DAYS[0], synced_at: "x", cells: { [[P, T, Y, "2026-10-12"].join("\u001f")]: { hours: 2, description: "d", note: "n" } } } }));
+    expect($(root, "tr.removing td.line small").textContent).toBe(`${Y} · Sync clears it and removes the row`);
+  });
+
+  test("a holiday header shows its name on hover and does nothing on click", async () => {
+    const TUE = { date: "2026-10-13", title: "Struggle for Freedom and Democracy Day", country: "CZ", flag: "🇨🇿" };
+    const root = await mount(fakeApi(week(2), [entry(2)], undefined, { holidays: [TUE] }));
+    const th = $(root, "th.holiday");
+    expect([th.textContent, th.getAttribute("title")]).toEqual(["Tue 13 🇨🇿🎉", `Public holiday CZ: ${TUE.title}`]);
+    await click(th);
+    expect([$(root, ".day-view"), $(root, ".popup")]).toEqual([null, null]);
   });
 
   test("no legend: the cell colours and the Sync button say it", async () => {
@@ -252,7 +309,7 @@ describe("live updates", () => {
       const api = fakeApi(week(null), [entry(3)]);
       const root = await mount(api);
       await act(async () => { api.pushUnsaved(true); });
-      expect([syncBtn(root).disabled, !!$(root, ".ticker.unsaved")]).toEqual([true, true]);
+      expect([syncBtn(root).disabled, !!$(root, "div.footer .heartbeat.flat")]).toEqual([true, true]); // nothing syncs: a flatline
       await act(async () => { api.pushUnsaved(false); });
       api.unsavedFlag = true;
       await tick();
@@ -277,11 +334,15 @@ describe("data folder", () => {
     return api;
   }
 
-  test("without a folder the panel asks to choose one, then loads", async () => {
+  test("without a folder: a big ⚙ opens Settings, Choose… picks the folder, then the week loads", async () => {
     const api = withFolder(fakeApi(week(2), [entry(2)]), "none");
     const root = await mount(api);
     expect(calls(api, "week")).toHaveLength(0);
-    await click(btn(root, "Choose folder"));
+    expect($(root, ".setup").textContent).toContain("Set up Timesheetgate");
+    expect([syncBtn(root).textContent, syncBtn(root).dataset.icon, $(root, "div.footer p.next").textContent])
+      .toEqual(["Set up first", "⚙", "⚙ → Data folder → Choose…"]);
+    await click($(root, "button.setup-gear"));
+    await click(btn(root, "Choose…"));
     expect(api.folder.choose).toHaveBeenCalled();
     expect($(root, ".cell.same")).not.toBeNull();
   });
@@ -297,26 +358,64 @@ describe("data folder", () => {
     expect(root.textContent).not.toContain("Click anywhere");
   });
 
-  test("refused access offers another folder", async () => {
+  test("refused access says so and offers another folder", async () => {
     const api = withFolder(fakeApi(week(2), [entry(2)]), "prompt", "denied");
     const root = await mount(api);
     await click(root.querySelector("p")!);
     expect(calls(api, "week")).toHaveLength(0);
-    await click(btn(root, "Choose folder"));
+    expect($(root, ".setup").textContent).toContain("Chrome did not allow access to the folder");
+    await click($(root, "button.setup-gear"));
+    await click(btn(root, "Change…"));
     expect($(root, ".cell.same")).not.toBeNull();
   });
 
-  test("Settings shows the folder, changes it, and refreshes the project list", async () => {
+  test("Settings shows the folder, changes it, and syncs the project list", async () => {
     const api = withFolder(fakeApi(week(2), [entry(2)]), "granted");
     const root = await mount(api);
-    await click(btn(root, "⚙"));
-    expect($(root, ".settings").textContent).toContain("Timesheetgate");
+    await openSettings(root);
+    expect($(root, ".sheet").textContent).toContain("Timesheetgate");
     const loads = calls(api, "week").length;
-    await click(btn(root, "Change folder"));
+    await click(btn(root, "Change…"));
     expect(api.folder.choose).toHaveBeenCalled();
     expect(calls(api, "week").length).toBe(loads + 1);
-    await click(btn(root, "Sync project list"));
+    await click(btn(root, "Sync now"));
     expect(calls(api, "save_projects")).toHaveLength(1);
+  });
+
+  test("the sheet closes with ✕, Esc and a click outside", async () => {
+    const root = await mount(fakeApi(week(2), [entry(2)]));
+    for (const close of [
+      () => click($(root, ".sheet button.close")),
+      () => act(async () => { $(root, ".sheet").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); }),
+      () => click($(root, ".overlay")),
+    ]) {
+      await openSettings(root);
+      expect($(root, ".sheet")).not.toBeNull();
+      await close();
+      expect($(root, ".sheet")).toBeNull();
+    }
+  });
+
+  test("opening ⚙ closes a cell popup (a click elsewhere); Esc then closes the sheet", async () => {
+    const root = await mount(fakeApi(week(2), [entry(2)]));
+    await click($(root, "td.cell.same"));
+    expect($(root, "td.cell.selected")).not.toBeNull();
+    await openSettings(root);
+    expect([!!$(root, ".sheet"), $(root, "td.cell.selected")]).toEqual([true, null]);
+    await act(async () => { $(root, ".sheet").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect($(root, ".sheet")).toBeNull();
+  });
+
+  test("the sheet stays open while a load finishes and shows the new project list time", async () => {
+    const api = fakeApi(week(2), [entry(2)]);
+    const root = await mount(api);
+    let release!: () => void;
+    api.catalog = vi.fn(() => new Promise((r) => { release = () => r({ ...FRESH, updated: "2026-12-05T09:30:00Z" }); }));
+    await openSettings(root);
+    await click(btn(root, "Sync now"));
+    await act(async () => { release(); await flush(); await flush(); });
+    expect($(root, ".sheet")).not.toBeNull();
+    expect($(root, ".sheet").textContent).toMatch(/updated 5 Dec/);
   });
 
   /** Chrome drops the grant a few seconds after the click (a side panel is not a tab). */
@@ -338,13 +437,13 @@ describe("data folder", () => {
       expect(root.textContent).toContain("Click anywhere to load your timesheet file");
       expect($(root, ".cell.same")).not.toBeNull();
       expect(root.querySelectorAll(".error")).toHaveLength(0);
-      expect($(root, ".ticker.off")).not.toBeNull(); // not watching entries.csv: the line stops
+      expect($(root, "div.footer .heartbeat.flat")).not.toBeNull(); // not watching entries.csv: a flatline
       const loads = calls(api, "week").length;
       await click($(root, ".bar"));
       expect(api.folder.activate).toHaveBeenCalled();
       expect(calls(api, "week").length).toBe(loads + 1);
       expect(root.textContent).not.toContain("Click anywhere");
-      expect($(root, ".ticker.off")).toBeNull();
+      expect($(root, "div.footer .heartbeat.flat")).toBeNull();
     }));
 
   test("Keep access opens the panel in a tab, where Chrome offers 'Allow on every visit'", async () => {
@@ -369,7 +468,7 @@ describe("data folder", () => {
     expect(second).toEqual(first);
     expect(api.save).toHaveBeenCalledTimes(1);
     expect($(root, ".cell.same")).not.toBeNull();
-    expect(root.textContent).toContain("Saved to SPP (not submitted).");
+    expect(syncBtn(root).textContent).toBe("✓ In sync with SPP"); // the green button is the confirmation
   });
 });
 
@@ -392,7 +491,8 @@ describe("calendar", () => {
     expect(calls(api, "save_calendar")).toEqual([{ cmd: "save_calendar", week_start: "2026-10-11", calendar: CAL }]);
     await act(async () => { api.tabChanged(); await flush(); });
     expect(api.calendar.fetch).toHaveBeenCalledTimes(1); // automatic reloads do not fetch again
-    expect($(root, ".calendar-line").textContent).toContain("2 meetings"); // on the main screen
+    await openSettings(root);
+    expect($(root, ".sheet").textContent).toContain("2 meetings"); // in ⚙ → Calendar → Last fetch
   });
 
   test("without a timesheet open it fetches the current week", () =>
@@ -401,117 +501,32 @@ describe("calendar", () => {
       const root = await mount(api);
       expect(api.calendar.fetch.mock.calls[0].slice(1)).toEqual([local("2026-11-08"), local("2026-11-15")]);
       expect(calls(api, "save_calendar")[0].week_start).toBe("2026-11-08");
-      expect(btn(root, "Refresh calendar")).not.toBeUndefined();
+      await openSettings(root);
+      expect(btn(root, "Refresh")).not.toBeUndefined();
     }, new Date("2026-11-12T10:00:00")));
 
   test("no address: nothing is fetched; saving one in Settings stores it and fetches", async () => {
     const api = withCalendar(fakeApi(week(2), [entry(2)]), null);
     const root = await mount(api);
     expect(api.calendar.fetch).not.toHaveBeenCalled();
-    expect(btn(root, "Refresh calendar")).toBeUndefined(); // nothing to refresh yet
-    await click(btn(root, "⚙"));
+    await openSettings(root);
+    expect(btn(root, "Refresh")).toBeUndefined(); // nothing to refresh yet
     await type($(root, "input[name=calendar_url]"), " https://script.google.com/macros/s/Y/exec ");
-    await click(btn(root, "Save address"));
+    await click(btn(root, "Save"));
     expect(api.calendar.setUrl).toHaveBeenCalledWith("https://script.google.com/macros/s/Y/exec");
     expect(api.calendar.fetch.mock.calls[0][0]).toBe("https://script.google.com/macros/s/Y/exec");
   });
 
-  test("Refresh calendar on the main screen fetches again; a failure shows there and the grid stays", async () => {
+  test("Refresh in Settings fetches again; a failure shows in Last fetch and the grid stays", async () => {
     const api = withCalendar(fakeApi(week(2), [entry(2)]));
     const root = await mount(api);
     api.calendar.fetch = vi.fn(async () => { throw new Error("Google did not return the calendar"); });
-    await click(btn(root, "Refresh calendar"));
+    await openSettings(root);
+    await click(btn(root, "Refresh"));
     expect(api.calendar.fetch).toHaveBeenCalledTimes(1);
-    expect($(root, ".calendar-line").textContent).toContain("Google did not return the calendar");
+    expect($(root, ".sheet").textContent).toContain("Google did not return the calendar");
     expect($(root, ".cell.same")).not.toBeNull();
     expect(calls(api, "save_calendar")).toHaveLength(1); // only the first, successful fetch
-  });
-});
-
-describe("day view", () => {
-  const meeting = (more: object = {}) => ({
-    id: "m1", date: "2026-10-13", start: "2026-10-13T07:00:00.000Z", end: "2026-10-13T08:30:00.000Z",
-    title: "Mapping workshop", hours: 1.5, attendees: 4, recurring: true, used: null, ...more,
-  });
-  const dayHead = (root: HTMLElement, text: string) => [...root.querySelectorAll("thead th")].find((t) => t.textContent!.startsWith(text)) as HTMLElement;
-
-  test("clicking a day header shows that day's meetings; again closes it", async () => {
-    const other = meeting({ id: "m2", date: "2026-10-14", title: "Wednesday call" });
-    const hiddenGuests = meeting({ id: "m3", title: "All hands", attendees: 0 }); // a hidden guest list: no "0 people"
-    const root = await mount(fakeApi(week(2), [entry(2)], undefined, { meetings: [meeting(), other, hiddenGuests] }));
-    await click(dayHead(root, "Tue 13"));
-    const day = $(root, ".day-view");
-    expect(day.textContent).toContain("Mapping workshop");
-    expect(day.textContent).toContain("1.5 h");
-    expect(day.textContent).toContain("4 people");
-    expect(day.textContent).not.toContain("Wednesday call");
-    expect(day.textContent).not.toContain("0 people");
-    await click(dayHead(root, "Tue 13"));
-    expect($(root, ".day-view")).toBeNull();
-  });
-
-  test("used meetings are greyed with their line", async () => {
-    const used = meeting({ used: { project: P, task: C, time_type: Y } });
-    const root = await mount(fakeApi(week(2), [entry(2)], undefined, { meetings: [used] }));
-    await click(dayHead(root, "Tue 13"));
-    const card = $(root, ".day-view .meet.used");
-    expect(card.textContent).toContain(`on ${C} ✓`);
-    expect(card.querySelector("button")).toBeNull();
-    expect(card.getAttribute("draggable")).not.toBe("true");
-  });
-
-  const answers = () => [
-    meeting({ id: "a", title: "Corporate all-hands", status: "INVITED", start: "2026-10-13T06:00:00.000Z" }),
-    meeting({ id: "b", title: "Maybe sync", status: "MAYBE", start: "2026-10-13T07:00:00.000Z" }),
-    meeting({ id: "c", title: "Client call", status: "YES", start: "2026-10-13T08:00:00.000Z" }),
-    meeting({ id: "d", title: "My workshop", status: "OWNER", start: "2026-10-13T09:00:00.000Z" }),
-  ];
-  const titles = (root: HTMLElement) => [...root.querySelectorAll(".day-view .meet b")].map((b) => b.textContent);
-
-  test("meetings stay in time order, each with its answer as an icon", async () => {
-    const root = await mount(fakeApi(week(2), [entry(2)], undefined, { meetings: answers() }));
-    await click(dayHead(root, "Tue 13"));
-    expect(titles(root)).toEqual(["Corporate all-hands", "Maybe sync", "Client call", "My workshop"]);
-    const marks = [...root.querySelectorAll(".day-view .meet small")].map((m) => m.textContent!.split(" · ")[0]);
-    expect(marks).toEqual(["?", "?", "✓", "★"]);
-  });
-
-  test("Only accepted is off by default; on, it hides the rest behind a count, and is remembered", async () => {
-    localStorage.clear();
-    const root = await mount(fakeApi(week(2), [entry(2)], undefined, { meetings: answers() }));
-    await click(dayHead(root, "Tue 13"));
-    const box = () => $(root, ".day-view input[name=only_accepted]");
-    expect(box().checked).toBe(false);
-    expect(titles(root)).toHaveLength(4);
-    await click(box());
-    expect(titles(root)).toEqual(["Client call", "My workshop"]);
-    expect($(root, ".day-view").textContent).toContain("+2 not accepted (1 tentative, 1 not answered)");
-    await click(btn(root, "show"));
-    expect([titles(root).length, box().checked]).toEqual([4, false]);
-    await click(box());
-    const again = await mount(fakeApi(week(2), [entry(2)], undefined, { meetings: answers() }));
-    await click(dayHead(again, "Tue 13"));
-    expect(($(again, ".day-view input[name=only_accepted]")).checked).toBe(true);
-    localStorage.clear();
-  });
-
-  test("a public holiday shows in the header and the day, with nothing to click", async () => {
-    const TUE = { date: "2026-10-13", title: "Struggle for Freedom and Democracy Day", country: "CZ", flag: "🇨🇿" };
-    const api = fakeApi(week(2), [entry(2)], undefined, { holidays: [TUE] });
-    const root = await mount(api);
-    expect(dayHead(root, "Tue 13").textContent).toBe("Tue 13 🇨🇿🎉");
-    await click(dayHead(root, "Tue 13"));
-    expect($(root, ".day-view .holiday").textContent).toContain(TUE.title);
-    expect($(root, ".day-view .holiday button")).toBeNull();
-  });
-
-  test("the day view and the cell details exclude each other", async () => {
-    const root = await mount(fakeApi(week(2), [entry(2)], undefined, { meetings: [meeting()] }));
-    await click(dayHead(root, "Tue 13"));
-    await click($(root, ".cell.same"));
-    expect([!!$(root, ".day-view"), !!$(root, ".details.cell-details")]).toEqual([false, true]);
-    await click(dayHead(root, "Tue 13"));
-    expect([!!$(root, ".day-view"), !!$(root, ".details.cell-details")]).toEqual([true, false]);
   });
 });
 
@@ -520,18 +535,29 @@ describe("read-only", () => {
   const KEY = [P, T, Y, "2026-10-12"].join("\u001f");
 
   test("the panel has no editing controls", async () => {
-    const api = fakeApi(week(3), [entry(2)], undefined, { meetings: [{ id: "m1", date: "2026-10-13", start: "2026-10-13T07:00:00.000Z",
-      end: "2026-10-13T08:00:00.000Z", title: "Workshop", hours: 1, attendees: 2, recurring: false, used: null, status: "YES" }] });
+    const api = fakeApi(week(3), [entry(2)]);
     api.aliases = { pto: PTO };
     const root = await mount(api);
     await click($(root, ".cell.sppChanged"));
-    expect($(root, ".details input, .details textarea, .details select")).toBeNull();
-    expect([...root.querySelectorAll(".cell-details button")]).toEqual([]);
-    await click(dayHead(root, "Tue 13"));
-    expect([...root.querySelectorAll("input")].map((i) => i.name)).toEqual(["only_accepted"]); // a filter, not an edit
+    expect($(root, ".popup input, .popup textarea, .popup select, .popup button")).toBeNull();
+    expect(root.querySelectorAll("input").length).toBe(0); // ⚙ closed: nothing to type into
     for (const gone of ["Enter PTO", "+ Add project", "+", "Add", "Remove entry", "Restore SPP"]) expect(btn(root, gone)).toBeUndefined();
-    expect($(root, ".day-view .meet[draggable]")).toBeNull();
     expect([...calls(api, "set_cell"), ...calls(api, "save_week")]).toEqual([]);
+  });
+
+  test("clicking a cell opens its popup; a click elsewhere, Esc or clicking it again closes it", async () => {
+    const root = await mount(fakeApi(week(2), [entry(2)]));
+    const cellEl = () => $(root, "td.cell.same");
+    for (const close of [
+      () => click($(root, "td.week-total")),
+      () => act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); }),
+      () => click(cellEl()),
+    ]) {
+      await click(cellEl());
+      expect($(root, ".popup .entry").textContent).toBe("2 h · d · n");
+      await close();
+      expect($(root, ".popup")).toBeNull();
+    }
   });
 
   test("cell details show hours, description and note — no sync status, no value dump", async () => {
@@ -598,24 +624,20 @@ describe("opening another timesheet", () => {
   const dayHead = (root: HTMLElement, text: string) => [...root.querySelectorAll("thead th")].find((t) => t.textContent!.startsWith(text)) as HTMLElement;
   const localIso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-  test("resets the open day and the selected cell", async () => {
+  test("closes the open cell", async () => {
     const api = fakeApi(week(2), [entry(2)]);
     const root = await mount(api);
-    await click(dayHead(root, "Tue 13"));
-    await open(api, nextWeek());
-    expect($(root, ".day-view")).toBeNull();
-    await open(api, week(2));
     await click($(root, ".cell.same"));
     await open(api, nextWeek());
     expect($(root, ".cell-details")).toBeNull();
   });
 
-  test("the same timesheet reloading keeps what is open", async () => {
+  test("the same timesheet reloading keeps the open cell", async () => {
     const api = fakeApi(week(2), [entry(2)]);
     const root = await mount(api);
-    await click(dayHead(root, "Tue 13"));
+    await click($(root, "td.cell.same"));
     await open(api, week(2));
-    expect($(root, ".day-view")).not.toBeNull();
+    expect($(root, ".popup")).not.toBeNull();
   });
 
   const withFetch = (api: any) => {
@@ -667,13 +689,12 @@ describe("new lines in one Sync", () => {
     expect(api.save).toHaveBeenCalledTimes(1);
     expect(api.save.mock.calls[0][0].map((w: any) => w.task).sort()).toEqual([C, T, G].sort());
     expect(root.textContent).not.toContain("Sync again");
-    expect(root.textContent).toContain("Saved to SPP");
+    expect(syncBtn(root).textContent).toBe("✓ In sync with SPP");
   });
 });
 
 describe("Sync log", () => {
-  test("off by default; on, it lists the Sync steps", async () => {
-    localStorage.clear();
+  test("the Sync log is in Settings, with Copy", async () => {
     const api = fakeApi(week(null), [entry(1, { id: "a", task: T }), entry(1, { id: "b", task: C })]);
     api.save = vi.fn(async (writes: any[]) => {
       const w = week(null);
@@ -681,15 +702,13 @@ describe("Sync log", () => {
       return { errors: [], message: "saved", week: w };
     });
     const root = await mount(api);
-    expect($(root, ".sync-log")).toBeNull();
-    await click(btn(root, "⚙"));
-    await click($(root, "input[name=show_log]"));
+    expect($(root, ".sync-log, input[name=show_log]")).toBeNull(); // not on the main screen any more
     await click(syncBtn(root));
-    const log = $(root, ".sync-log").textContent!;
+    await openSettings(root);
+    const log = sheetLog(root);
     expect(log).toContain("Sync: 2 cell(s) to save, 2 new line(s), 1 empty row(s) in SPP");
     expect(log).toContain("Saved: SPP kept 2 cell(s)");
-    expect(btn(root, "Copy log")).not.toBeUndefined();
-    localStorage.clear();
+    expect(btn(root, "Copy")?.disabled).toBe(false);
   });
 });
 
@@ -703,15 +722,14 @@ describe("Sync log: why a Sync stopped", () => {
       api.week = vi.fn().mockResolvedValueOnce(week(2)).mockResolvedValue(week(5));
     }, "SPP's grid differs from what the panel loaded; Sync stopped"],
   ])("%s", async (_, setup, text) => {
-    localStorage.setItem("timelog.showLog", "1");
     const api = fakeApi(week(2), [entry(3)], undefined,
       { base: { week_start: DAYS[0], synced_at: "x", cells: { [[P, T, Y, "2026-10-12"].join("\u001f")]: { hours: 2, description: "d", note: "n" } } } });
     setup(api);
     const root = await mount(api);
     api.unsavedFlag = api.unsavedFlag ?? false;
     await click(syncBtn(root));
-    expect($(root, ".sync-log").textContent).toContain(text);
-    localStorage.clear();
+    await openSettings(root);
+    expect(sheetLog(root)).toContain(text);
   });
 });
 
