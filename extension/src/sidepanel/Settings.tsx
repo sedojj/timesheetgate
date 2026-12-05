@@ -8,7 +8,13 @@ const when = (iso: string | null) =>
 export function SettingsSheet(props: {
   onClose(): void;
   folder: { name: string | null; onChoose(): void } | null;
-  projects: { updated: string | null; disabled: boolean; onSync(): void };
+  projects: {
+    checked: string | null; // the last full look-up or daily check
+    run: { done: number; total: number } | null; // an update running
+    last: { added: number; removed: number; error?: string } | null; // the last update this panel ran
+    disabled: boolean;
+    onSync(): void;
+  };
   calendar: { url: string; onUrl(v: string): void; onSave(): void; saved: boolean; info: string | null; onRefresh(): void; fetching: boolean } | null;
   log: string[];
 }) {
@@ -42,9 +48,23 @@ export function SettingsSheet(props: {
         )}
         <div class="row">
           <span class="name">Project list</span>
-          <span class="value">updated {when(projects.updated)}</span>
-          <button disabled={projects.disabled} onClick={projects.onSync}>Sync now</button>
-          <small>Your SPP projects, tasks and time types, read into projects.json.</small>
+          {projects.run ? (
+            <span class="value">Updating · {projects.run.done} / {projects.run.total} projects</span>
+          ) : projects.last?.error ? (
+            <span class="value error">Could not update: {projects.last.error}</span>
+          ) : (
+            <span class="value">
+              updated {when(projects.checked)}
+              {projects.last && ` · ${projects.last.added} new, ${projects.last.removed} removed`}
+            </span>
+          )}
+          <button disabled={projects.disabled || !!projects.run} onClick={projects.onSync}>Sync now</button>
+          {projects.run && (
+            <div class="bar-progress">
+              <span style={{ width: `${projects.run.total ? Math.round((100 * projects.run.done) / projects.run.total) : 0}%` }} />
+            </div>
+          )}
+          <small>Your SPP projects, tasks and time types, read into projects.json. Updated by itself: new projects on every load, everything once a day.</small>
         </div>
         {calendar && (
           <>

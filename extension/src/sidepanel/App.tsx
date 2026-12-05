@@ -366,7 +366,10 @@ export function App({ api }: { api: Api }) {
     <SettingsSheet
       onClose={() => setSettingsOpen(false)}
       folder={api.folder ? { name: folderName, onChoose: chooseFolder } : null}
-      projects={{ updated: data?.catalog?.updated ?? null, disabled: busy || !data, onSync: () => load(true) }}
+      projects={{
+        checked: data?.catalog?.checked ?? data?.catalog?.updated ?? null, run: catalogRun, last: catalogLast,
+        disabled: busy || !data, onSync: () => load(true),
+      }}
       calendar={api.calendar ? {
         url: calUrl, onUrl: setCalUrl, onSave: saveCalendarUrl, saved: calSaved, info: calInfo,
         onRefresh: refreshCalendar, fetching: calInfo === "Fetching the calendar…",

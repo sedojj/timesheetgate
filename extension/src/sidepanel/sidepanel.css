@@ -137,3 +137,6 @@ button.sync.filling::after { border-color: transparent; background: conic-gradie
 .sheet .row small { grid-column: 1 / -1; margin-top: 3px; color: #8a9099; font-size: 11px; }
 .sheet .row pre.log { grid-column: 1 / -1; max-height: 240px; margin: 6px 0 0; padding: 6px; overflow: auto; white-space: pre-wrap;
   font: 10.5px/1.45 ui-monospace, monospace; background: #fff; border: 1px solid #eceef1; border-radius: 6px; }
+.sheet .row .value.error { color: #b00020; white-space: normal; }
+.sheet .row .bar-progress { grid-column: 1 / -1; height: 4px; margin-top: 6px; border-radius: 2px; background: #e5e7eb; overflow: hidden; }
+.sheet .row .bar-progress span { display: block; height: 100%; background: #2563eb; transition: width 0.3s; }

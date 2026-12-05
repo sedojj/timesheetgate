@@ -481,6 +481,32 @@ describe("data folder", () => {
     expect($(root, ".sheet")).toBeNull();
   });
 
+  test("the Project list row shows the update's progress with a bar, then a summary", async () => {
+    const api = fakeApi(week(2), [entry(2)]);
+    const root = await mount(api);
+    let release!: () => void;
+    const more = { ...answerOf(FRESH), projectOptions: [...answerOf(FRESH).projectOptions, ["9:90", "Example Co : New"]], tasks: { "9:90": [["1: Do", "901"]] }, timeTypes: { "901": [["Billable", "9"]] } };
+    api.catalog = vi.fn(async () => ({ answer: more })) // the cheap update after the reload answers at once
+      .mockImplementationOnce(() => new Promise((r) => { release = () => r({ answer: more }); }));
+    await openSettings(root);
+    await click(btn(root, "Sync now"));
+    await act(async () => { api.pushProgress({ done: 1, total: 3 }); });
+    const row = () => [...root.querySelectorAll(".sheet .row")].find((r) => r.textContent!.startsWith("Project list")) as HTMLElement;
+    expect(row().querySelector(".value")!.textContent).toBe("Updating · 1 / 3 projects");
+    expect([(row().querySelector(".bar-progress span") as HTMLElement).style.width, btn(root, "Sync now").disabled]).toEqual(["33%", true]);
+    await act(async () => { release(); await flush(); await flush(); });
+    expect(row().querySelector(".value")!.textContent).toMatch(/^updated .+ · 1 new, 0 removed$/);
+  });
+
+  test("a failed update shows its reason in the Project list row", async () => {
+    const api = fakeApi(week(2), [entry(2)]);
+    api.catalog = vi.fn(async () => { throw new Error("loading projects stopped answering"); });
+    const root = await mount(api);
+    await openSettings(root);
+    await click(btn(root, "Sync now"));
+    expect($(root, ".sheet .row .value.error").textContent).toBe("Could not update: loading projects stopped answering");
+  });
+
   test("the sheet stays open while a load finishes and shows the new project list time", async () => {
     const api = fakeApi(week(2), [entry(2)]);
     const root = await mount(api);
