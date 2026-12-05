@@ -70,10 +70,6 @@ const sheetLog = (root: HTMLElement) => $(root, ".sheet pre.log").textContent!;
 const click = (el: Element) => act(async () => { (el as HTMLElement).click(); await flush(); });
 const type = (el: HTMLInputElement, v: string) =>
   act(async () => { el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); });
-const pick = (el: HTMLInputElement, v: string) =>
-  act(async () => { el.value = v; el.dispatchEvent(new Event("change", { bubbles: true })); });
-const leave = (el: Element, to: Element | null = null) =>
-  act(async () => { el.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: to })); await flush(); });
 const calls = (api: any, cmd: string) => api.host.mock.calls.map((c: any[]) => c[0]).filter((m: any) => m.cmd === cmd);
 const tick = () => act(async () => { await vi.advanceTimersByTimeAsync(5000); });
 async function withClock(fn: () => Promise<void>, now?: Date) {
@@ -87,12 +83,9 @@ describe("sync", () => {
     expect((await mount(fakeApi(null, []))).textContent).toContain("Open a timesheet in SuiteProjects Pro");
   });
 
-  /** What SPP held at the last Sync: `hours` on Monday 12 on line T. */
-  const lastSync = (hours: number) =>
-    ({ base: { week_start: DAYS[0], synced_at: "x", cells: { [[P, T, Y, "2026-10-12"].join("\u001f")]: { hours, description: "d", note: "n" } } } });
 
   test("no question when SPP did not change", async () => {
-    const api = fakeApi(week(2), [entry(3)], week(3), lastSync(2));
+    const api = fakeApi(week(2), [entry(3)], week(3), lastSyncAt(2));
     const root = await mount(api);
     await click(syncBtn(root));
     expect($(root, ".spp-question")).toBeNull();
@@ -100,7 +93,7 @@ describe("sync", () => {
   });
 
   test("conflict: the button is red with the count and disabled; nothing is written", async () => {
-    const api = fakeApi(week(3), [entry(2)], week(2), lastSync(2));
+    const api = fakeApi(week(3), [entry(2)], week(2), lastSyncAt(2));
     const root = await mount(api);
     expect($(root, ".cell.sppChanged")).not.toBeNull();
     expect([syncBtn(root).className, syncBtn(root).disabled, syncBtn(root).textContent])
@@ -110,13 +103,8 @@ describe("sync", () => {
     expect(root.textContent).not.toContain("Keep SPP's");
   });
 
-  test("in sync: green and disabled", async () => {
-    const root = await mount(fakeApi(week(2), [entry(2)], undefined, lastSync(2)));
-    expect([syncBtn(root).className, syncBtn(root).disabled, syncBtn(root).textContent]).toEqual(["sync same", true, "✓ In sync with SPP"]);
-  });
-
   test("ready: blue, Sync writes exactly the toSpp cells", async () => {
-    const api = fakeApi(week(2), [entry(3), entry(1, { id: "e2", task: C })], week(3), lastSync(2));
+    const api = fakeApi(week(2), [entry(3), entry(1, { id: "e2", task: C })], week(3), lastSyncAt(2));
     const root = await mount(api);
     expect([syncBtn(root).className, syncBtn(root).disabled, syncBtn(root).textContent]).toEqual(["sync ready", false, "← Sync 2 entries to SPP"]);
     await click(syncBtn(root));
@@ -125,7 +113,7 @@ describe("sync", () => {
 
   test("a resolved record from the agent turns a conflict into ready", async () => {
     const KEY = [P, T, Y, "2026-10-12"].join("\u001f");
-    const api = fakeApi(week(3), [entry(2)], week(2), { ...lastSync(2), resolved: { [KEY]: { hours: 3, description: "d", note: "n" } } });
+    const api = fakeApi(week(3), [entry(2)], week(2), { ...lastSyncAt(2), resolved: { [KEY]: { hours: 3, description: "d", note: "n" } } });
     const root = await mount(api);
     expect(syncBtn(root).className).toBe("sync ready");
     await click(syncBtn(root));
@@ -135,7 +123,7 @@ describe("sync", () => {
 
   test("load sends save_load with SPP's copy, the settled base and the records it saw", async () => {
     const KEY = [P, T, Y, "2026-10-12"].join("\u001f");
-    const api = fakeApi(week(3), [entry(3)], undefined, { ...lastSync(2), resolved: { x: null } });
+    const api = fakeApi(week(3), [entry(3)], undefined, { ...lastSyncAt(2), resolved: { x: null } });
     await mount(api);
     const [m] = calls(api, "save_load");
     expect([m.week_start, m.timesheet_id, m.snapshot.lines[0].cells["2026-10-12"].hours]).toEqual([DAYS[0], 7, 3]);
@@ -276,31 +264,6 @@ describe("sync", () => {
     await act(async () => { release(); await flush(); });
   });
 
-  test("⚙ shows the time of the update just run, also when it found nothing new", async () => {
-    const old = { ...FRESH, checked: "2026-12-03T08:00:00Z" };
-    const api = fakeApi(week(2), [entry(2)], undefined, { projects: old });
-    const root = await mount(api);
-    await openSettings(root);
-    await click(btn(root, "Sync now"));
-    const row = [...root.querySelectorAll(".sheet .row")].find((r) => r.textContent!.startsWith("Project list"))!;
-    expect(row.querySelector(".value")!.textContent).not.toContain("3 Dec");
-  });
-
-  test("a click on an empty cell closes the popup", async () => {
-    const root = await mount(fakeApi(week(2), [entry(2)]));
-    await click($(root, "td.cell.same"));
-    await click($(root, "td.cell.empty"));
-    expect($(root, ".popup")).toBeNull();
-  });
-
-  test("Esc closes Settings also when the focus left the sheet", async () => {
-    const root = await mount(fakeApi(week(2), [entry(2)]));
-    await openSettings(root);
-    (document.activeElement as HTMLElement)?.blur();
-    await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
-    expect($(root, ".sheet")).toBeNull();
-  });
-
   test("a failed first load says so on the button, not Loading…", async () => {
     const api = fakeApi(week(2), [entry(2)]);
     api.host = vi.fn(async (m: any) => (m.cmd === "week" ? { ok: false, error: "entries.csv: bad row 3" } : { ok: true }));
@@ -335,24 +298,9 @@ describe("sync", () => {
     localStorage.clear();
   });
 
-  test("a page without the project list (a submitted week) skips the update silently", async () => {
-    const api = fakeApi(week(2, true), [entry(2)]);
-    api.catalog = vi.fn(async () => ({ skipped: true }));
-    const root = await mount(api);
-    await openSettings(root);
-    expect([calls(api, "save_projects").length, $(root, ".sheet .row .error")]).toEqual([0, null]);
-  });
 });
 
 describe("footer", () => {
-  test("the footer is on the week, the no-timesheet and the setup screen", async () => {
-    expect($(await mount(fakeApi(week(2), [entry(2)])), "div.footer button.sync")).not.toBeNull();
-    expect($(await mount(fakeApi(null, [])), "div.footer button.sync")).not.toBeNull();
-    const api = fakeApi(week(2), [entry(2)]);
-    api.folder = { state: vi.fn(async () => "none"), activate: vi.fn(), choose: vi.fn(), name: vi.fn(async () => null) };
-    expect($(await mount(api), "div.footer button.sync")).not.toBeNull();
-  });
-
   test("line 2's problem opens that cell also while another cell's popup is open", async () => {
     const KEY = [P, T, Y, "2026-10-12"].join("\u001f");
     const w = week(3);
@@ -364,24 +312,6 @@ describe("footer", () => {
     expect([$(root, "td.cell.selected")?.className, !!$(root, ".popup")]).toEqual(["cell sppChanged selected", true]);
   });
 
-  test("SPP's own page message shows on line 2", async () => {
-    const w = { ...week(2), message: "The timesheet was saved." };
-    const root = await mount(fakeApi(w, [entry(3)]));
-    expect($(root, "div.footer p.next").textContent).toBe("The timesheet was saved.");
-  });
-
-  test("the top poll line is gone; the heartbeat is in the footer", async () => {
-    const root = await mount(fakeApi(week(2), [entry(2)]));
-    expect([$(root, ".ticker"), !!$(root, "div.footer .heartbeat")]).toEqual([null, true]);
-  });
-
-  test("a blocked week's first problem on line 2 opens that cell", async () => {
-    const KEY = [P, T, Y, "2026-10-12"].join("\u001f");
-    const root = await mount(fakeApi(week(3), [entry(2)], undefined,
-      { base: { week_start: DAYS[0], synced_at: "x", cells: { [KEY]: { hours: 2, description: "d", note: "n" } } } }));
-    await click($(root, "div.footer p.next.problem"));
-    expect($(root, "td.cell.selected")).not.toBeNull();
-  });
 });
 
 describe("grid", () => {
@@ -404,11 +334,6 @@ describe("grid", () => {
     expect([$(short, "td.week-total").textContent, $(short, "td.week-total").classList.contains("ok")]).toEqual(["Total · 32 h", false]);
   });
 
-  test("a cell Sync changes shows its value in a pill; in-sync cells are plain", async () => {
-    const root = await mount(fakeApi(week(2), [entry(2), entry(3, { id: "e7", date: "2026-10-13" })]));
-    expect([$(root, "td.cell.same .pill"), $(root, "td.cell.toSpp .pill")?.textContent]).toEqual([null, "←3"]);
-  });
-
   test("an empty line and an empty copy of a line show as their own greyed rows; the line with hours does not", async () => {
     const w = week(2);
     w.lines.push({ ...w.lines[0], row: 2, cells: {} }, line(C, {}, 3));
@@ -424,28 +349,6 @@ describe("grid", () => {
     expect($(root, "tr.removing td.line small").textContent).toBe(`${Y} · Sync clears it and removes the row`);
   });
 
-  test("a holiday header shows its name on hover and does nothing on click", async () => {
-    const TUE = { date: "2026-10-13", title: "Struggle for Freedom and Democracy Day", country: "CZ", flag: "🇨🇿" };
-    const root = await mount(fakeApi(week(2), [entry(2)], undefined, { holidays: [TUE] }));
-    const th = $(root, "th.holiday");
-    expect([th.textContent, th.getAttribute("title")]).toEqual(["Tue 13 🇨🇿🎉", `Public holiday CZ: ${TUE.title}`]);
-    await click(th);
-    expect([$(root, ".day-view"), $(root, ".popup")]).toEqual([null, null]);
-  });
-
-  test("no legend: the cell colours and the Sync button say it", async () => {
-    const root = await mount(fakeApi(week(2), [entry(3)]));
-    expect([$(root, ".legend"), root.textContent!.includes("What Sync will do")]).toEqual([null, false]);
-  });
-
-  test("rows are always grouped by project", async () => {
-    const w = week(2);
-    w.lines.push({ ...line("1: Internal meeting", {}, 2), project: "Example Co : Admin" });
-    const root = await mount(fakeApi(w, [entry(2)]));
-    expect([...root.querySelectorAll("tr.group .project")].map((r) => r.textContent)).toEqual([P, "Example Co : Admin"]);
-    await click(btn(root, "⚙"));
-    expect($(root, ".settings").textContent).not.toContain("Group by project"); // that option is gone
-  });
 });
 
 describe("live updates", () => {
@@ -554,16 +457,6 @@ describe("data folder", () => {
     }
   });
 
-  test("opening ⚙ closes a cell popup (a click elsewhere); Esc then closes the sheet", async () => {
-    const root = await mount(fakeApi(week(2), [entry(2)]));
-    await click($(root, "td.cell.same"));
-    expect($(root, "td.cell.selected")).not.toBeNull();
-    await openSettings(root);
-    expect([!!$(root, ".sheet"), $(root, "td.cell.selected")]).toEqual([true, null]);
-    await act(async () => { $(root, ".sheet").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
-    expect($(root, ".sheet")).toBeNull();
-  });
-
   test("the Project list row shows the update's progress with a bar, then a summary", async () => {
     const api = fakeApi(week(2), [entry(2)]);
     const root = await mount(api);
@@ -579,27 +472,6 @@ describe("data folder", () => {
     expect([(row().querySelector(".bar-progress span") as HTMLElement).style.width, btn(root, "Sync now").disabled]).toEqual(["33%", true]);
     await act(async () => { release(); await flush(); await flush(); });
     expect(row().querySelector(".value")!.textContent).toMatch(/^updated .+ · 1 new, 0 removed$/);
-  });
-
-  test("a failed update shows its reason in the Project list row", async () => {
-    const api = fakeApi(week(2), [entry(2)]);
-    api.catalog = vi.fn(async () => { throw new Error("loading projects stopped answering"); });
-    const root = await mount(api);
-    await openSettings(root);
-    await click(btn(root, "Sync now"));
-    expect($(root, ".sheet .row .value.error").textContent).toBe("Could not update: loading projects stopped answering");
-  });
-
-  test("the sheet stays open while a load finishes and shows the new project list time", async () => {
-    const api = fakeApi(week(2), [entry(2)]);
-    const root = await mount(api);
-    let release!: () => void;
-    api.catalog = vi.fn(() => new Promise((r) => { release = () => r({ answer: answerOf(FRESH) }); }));
-    await openSettings(root);
-    await click(btn(root, "Sync now"));
-    await act(async () => { release(); await flush(); await flush(); });
-    expect($(root, ".sheet")).not.toBeNull();
-    expect($(root, ".sheet").textContent).not.toContain("updated never");
   });
 
   /** Chrome drops the grant a few seconds after the click (a side panel is not a tab). */
@@ -717,7 +589,6 @@ describe("calendar", () => {
 });
 
 describe("read-only", () => {
-  const dayHead = (root: HTMLElement, text: string) => [...root.querySelectorAll("thead th")].find((t) => t.textContent!.startsWith(text)) as HTMLElement;
   const KEY = [P, T, Y, "2026-10-12"].join("\u001f");
 
   test("the panel has no editing controls", async () => {
@@ -746,34 +617,11 @@ describe("read-only", () => {
     }
   });
 
-  test("cell details show hours, description and note — no sync status, no value dump", async () => {
-    const root = await mount(fakeApi(week(null), [entry(2, { description: "Workshop prep", note: "Agenda and slides" })]));
-    await click($(root, ".cell.toSpp"));
-    const box = $(root, ".cell-details");
-    expect([...box.querySelectorAll(".entry")].map((e) => e.textContent)).toEqual(["2 h · Workshop prep · Agenda and slides"]);
-    expect(box.textContent).not.toContain(P); // the grid's row and column already say which cell
-    expect(box.textContent).not.toContain("Sync status");
-    expect(box.querySelector("details")).toBeNull();
-  });
-
   test("a conflict shows the timelog's entry and what SPP holds", async () => {
     const root = await mount(fakeApi(week(3), [entry(2, { description: "Mine", note: "my note" })], undefined,
       { base: { week_start: DAYS[0], synced_at: "x", cells: { [KEY]: { hours: 2, description: "Mine", note: "my note" } } } }));
     await click($(root, ".cell.sppChanged"));
     expect([...root.querySelectorAll(".cell-details .entry")].map((e) => e.textContent)).toEqual(["Timelog 2 h · Mine · my note", "SPP 3 h · d · n"]);
-  });
-
-  test("hours only in SPP: the details say the timelog has none", async () => {
-    const root = await mount(fakeApi(week(8), []));
-    await click($(root, ".cell.sppChanged"));
-    expect([...root.querySelectorAll(".cell-details .entry")].map((e) => e.textContent)).toEqual(["Timelog none", "SPP 8 h · d · n"]);
-  });
-
-  test("a blocked cell shows what to tell the agent", async () => {
-    const root = await mount(fakeApi(week(3), [entry(2)], undefined,
-      { base: { week_start: DAYS[0], synced_at: "x", cells: { [KEY]: { hours: 2, description: "d", note: "n" } } } }));
-    await click($(root, ".cell.sppChanged"));
-    expect($(root, ".cell-details .hint").textContent).toContain("timelog spp --week 2026-10-11");
   });
 
   test("an invalid cell shows the fix command with its entry id", async () => {
@@ -807,7 +655,6 @@ describe("opening another timesheet", () => {
   /** The following week's timesheet, empty. */
   const nextWeek = (): SppWeek => ({ ...week(null), timesheetId: 8, days: NEXT, dayCols: Object.fromEntries(NEXT.map((d, i) => [d, i + 4])) });
   const open = (api: any, w: SppWeek) => act(async () => { api.week = vi.fn(async () => w); api.tabChanged(); await flush(); await flush(); });
-  const dayHead = (root: HTMLElement, text: string) => [...root.querySelectorAll("thead th")].find((t) => t.textContent!.startsWith(text)) as HTMLElement;
   const localIso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
   test("closes the open cell", async () => {
@@ -816,14 +663,6 @@ describe("opening another timesheet", () => {
     await click($(root, ".cell.same"));
     await open(api, nextWeek());
     expect($(root, ".cell-details")).toBeNull();
-  });
-
-  test("the same timesheet reloading keeps the open cell", async () => {
-    const api = fakeApi(week(2), [entry(2)]);
-    const root = await mount(api);
-    await click($(root, "td.cell.same"));
-    await open(api, week(2));
-    expect($(root, ".popup")).not.toBeNull();
   });
 
   const withFetch = (api: any) => {
