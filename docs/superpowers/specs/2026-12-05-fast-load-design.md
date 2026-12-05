@@ -22,8 +22,6 @@ What the user dislikes most: "choppy and freezing".
 
 ## Non-goals
 
-- Replacing SPP's synchronous lookups with async requests (possible later; needs a study of
-  SPP's `find.pl` calls).
 - A CLI → panel "look this up" request (rejected earlier: not worth it).
 - On-demand time-type lookups per task (not needed: new-only covers it).
 - A Stop button for a running update (user: "B for now", without Stop).
@@ -69,12 +67,36 @@ What the user dislikes most: "choppy and freezing".
   project and adds the new ones.
 - A page without the project `<select>` (e.g. a submitted or approved week) answers
   `{ skipped: true }`; the panel ignores it silently (no failure shown).
-- Progress events after every lookup: `timelog:catalog-progress` with
+- (Only the fallback runs here now; see "Lookups without freezing".) Progress events after every lookup: `timelog:catalog-progress` with
   `{ done: number, total: number, unit: "projects" }` — `total` is the number of projects to look
   up (known up front); `done` counts projects finished (their task and time-type lookups). Time-type
   lookups are part of a project's step, so the bar moves once per project.
 - One running update at a time (as today); a second request while one runs gets that one's answer.
 - The yield after each request (`MessageChannel`) stays.
+
+### Lookups without freezing: our own async requests to `find.pl`
+
+Recorded 2026-12-05 (⚙ → Sync now in the test week): SPP's `project_tasks` / `pt_to_timetype` are
+synchronous `POST find.pl` requests — 306 of them for 15 projects (15 + 291), ~0.16 s each, 51 s
+in a row, each freezing the tab. The same requests, sent by us with `fetch` (same origin, so the
+SPP login comes along), freeze nothing and can run a few at a time.
+
+| Lookup | Body (form-encoded, `;`-separated, as the page sends it) | Answer |
+|---|---|---|
+| tasks of a project | `action=project_tasks;uid=<uid>;app=ta;project=<project id>;language=;pt_args=<JSON, URL-encoded>;must_have=undefined;must_have_only=` | JSON `[null, ["<task name>", <task id>], …]` |
+| time types of a task | `action=pt_to_timetype;uid=<uid>;app=ta;pt_id=<task id>` | script lines `o[++i]=['<name>','<id>'];` |
+
+- `pt_args` = `{"-all_tasks":null,"-include_closed":0,"-exclude_closed_pta":"timesheet","-exclude_tasks":[],"-include_id_number":1,"-include_bookings":1,"-exclude_non_billable":0,"-none_option":0,"-user_id":<user id>}`.
+- `<uid>`: the `uid` parameter of the timesheet page's own address. `<user id>`: the
+  `projects_with_tasks_user` parameter in the model's project search URL (the same value in the
+  recording). `<project id>`: the part after `:` of the `customer:project` option value. The URL:
+  `find.pl` relative to the page.
+- Runs in the content script (no MAIN-world script needed for it), at most 4 requests at a time;
+  progress as above.
+- Answers are parsed strictly (the JSON array; the `o[++i]=[…]` lines); anything else — HTTP
+  error, a login page, an unexpected shape, a missing `uid` / user id — falls back to SPP's own
+  synchronous functions (today's `page.ts`) for that update, and the Sync log says why.
+- Never sends anything but these two read-only lookups.
 
 ### Content script (`src/content.ts`)
 
@@ -111,6 +133,9 @@ What the user dislikes most: "choppy and freezing".
 - Sync: `sync()` returns while `catalogRun` is set; the button is disabled with its look kept.
 
 ### Tests
+
+- async lookups: the bodies match the recorded ones byte for byte (fixtures with placeholder ids);
+  answers parsed; at most 4 at a time; an unexpected answer falls back to the page's functions.
 
 - page: `new` looks up only unknown projects; `check` re-reads tasks and looks up time types only
   for new tasks; `full` all; progress events count projects; one run at a time.
