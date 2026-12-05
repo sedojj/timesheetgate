@@ -23,6 +23,8 @@ describe("chooseMode", () => {
     ["never checked", old({ checked: undefined }), false, false, "check"],
     ["checked an hour ago", old(), false, false, "new"],
     ["already tried this panel", old({ checked: undefined }), true, false, "new"],
+    ["a first run that failed: no second full on reloads", null, true, false, null],
+    ["a recording's list after a failed full: none either", { ...old(), source: "recording" as any }, true, false, null],
     ["Sync now", old(), true, true, "full"],
   ] as const)("%s → %s", (_, c, tried, forced, mode) => {
     expect(chooseMode(c as Catalog | null, { triedThisPanel: tried, now: NOW, forced })).toBe(mode);
@@ -71,4 +73,10 @@ describe("mergeCatalog", () => {
     const r = mergeCatalog("full", null, { projectOptions: [["4:40", "Delta : Four"]], tasks: { "4:40": [] }, timeTypes: {} }, T);
     expect(r.catalog.projects).toEqual([{ name: "Delta : Four", id: "4:40", time_types: [], tasks: [] }]);
   });
+});
+
+test("an answer with no tasks for any project, where the list had tasks, is refused", () => {
+  const empty = { projectOptions: page().projectOptions, tasks: { "1:10": [], "2:20": [] }, timeTypes: {} };
+  expect(() => mergeCatalog("check", old(), empty, "2026-12-05T12:00:00Z")).toThrow("SPP answered no tasks for any project; the list is kept");
+  expect(mergeCatalog("full", null, empty, "2026-12-05T12:00:00Z").catalog.projects).toHaveLength(2); // nothing to lose
 });

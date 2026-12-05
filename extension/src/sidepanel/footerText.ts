@@ -27,6 +27,7 @@ export function line2(s: {
   stopped: Stopped; busy: boolean; activity: string | null; look: Look;
   plans: CellPlan[]; removing: number[]; week: SppWeek | null; status: string | null; notice?: string | null;
   catalog?: { done: number; total: number } | null; // a project list update running
+  catalogError?: string | null; // the last update failed (until one succeeds)
 }): Line2 {
   if (s.notice) return { text: s.notice, kind: "result" };
   if (s.stopped) return { text: STOPPED[s.stopped], kind: "next" };
@@ -37,6 +38,7 @@ export function line2(s: {
       : { text: `Updating project list · ${n}`, kind: "activity" };
   }
   if (s.activity) return { text: s.activity, kind: "activity" };
+  if (s.catalogError) return { text: `Project list not updated: ${s.catalogError}`, kind: "result" };
   if (s.look === "ready") {
     const todo = s.plans.filter((p) => p.state === "toSpp");
     const first = todo[0];

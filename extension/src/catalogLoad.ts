@@ -34,22 +34,37 @@ export function pool(n: number) {
 }
 
 class FallbackNeeded extends Error {}
+class Stopped extends Error {}
+export const IDLE_MS = 30_000; // no answer for this long ends the update
 
 async function asyncLookups(
   ids: { uid: string; userId: string }, projects: string[], knownTasks: Record<string, string[]>,
-  onProgress: (p: Progress) => void, fetchFn: typeof fetch, url: string,
+  onProgress: (p: Progress) => void, fetchFn: typeof fetch, url: string, idleMs: number,
 ): Promise<{ tasks: Record<string, Pair[]>; timeTypes: Record<string, Pair[]> }> {
   const run = pool(4);
+  const stop = new AbortController(); // once one lookup fails, nothing more goes out
+  let idle: ReturnType<typeof setTimeout>;
+  let onIdle!: (e: Error) => void;
+  const stalled = new Promise<never>((_, reject) => { onIdle = reject; });
+  const alive = () => {
+    clearTimeout(idle);
+    idle = setTimeout(() => { stop.abort(); onIdle(new Stopped("loading projects stopped answering")); }, idleMs);
+  };
+  alive();
   const post = (body: string) => run(async () => {
-    const res = await fetchFn(url, { method: "POST", body, credentials: "same-origin", headers: { "Content-Type": "application/x-www-form-urlencoded" } });
+    if (stop.signal.aborted) throw new Stopped("stopped");
+    const res = await fetchFn(url, { method: "POST", body, credentials: "same-origin", signal: stop.signal,
+      headers: { "Content-Type": "application/x-www-form-urlencoded" } });
     if (!res.ok) throw new FallbackNeeded(`find.pl answered HTTP ${res.status}`);
-    return res.text();
+    const text = await res.text();
+    alive();
+    return text;
   });
   const tasks: Record<string, Pair[]> = {};
   const timeTypes: Record<string, Pair[]> = {};
   let done = 0;
   onProgress({ done, total: projects.length });
-  await Promise.all(projects.map(async (id) => {
+  const all = Promise.all(projects.map(async (id) => {
     const list = parseProjectTasks(await post(projectTasksBody(ids.uid, id.slice(id.indexOf(":") + 1), ids.userId)));
     if (!list) throw new FallbackNeeded("SPP's answer to project_tasks was not a task list");
     tasks[id] = list;
@@ -59,14 +74,24 @@ async function asyncLookups(
       if (!types) throw new FallbackNeeded("SPP's answer to pt_to_timetype was not a time type list");
       timeTypes[t] = types;
     }));
-    onProgress({ done: ++done, total: projects.length });
+    if (!stop.signal.aborted) onProgress({ done: ++done, total: projects.length });
   }));
+  try {
+    await Promise.race([all, stalled]);
+  } catch (e) {
+    stop.abort(); // the other lookups stop here; their errors no longer matter
+    all.catch(() => {});
+    throw e;
+  } finally {
+    clearTimeout(idle!);
+  }
   return { tasks, timeTypes };
 }
 
 export async function loadAnswer(mode: Mode, known: Known, deps: {
   options: Pair[]; href: string; searchUrls: string[]; fetchFn: typeof fetch; onProgress(p: Progress): void;
   pageLookup(projects: string[], knownTasks: Record<string, string[]>): Promise<PageAnswer>;
+  idleMs?: number;
 }): Promise<Answer> {
   if (!deps.options.length) return { skipped: true }; // no project list on this page (e.g. a submitted week)
   const { projects, knownTasks } = lookupsFor(mode, deps.options, known);
@@ -75,11 +100,11 @@ export async function loadAnswer(mode: Mode, known: Known, deps: {
   let reason = "the page has no uid or user id";
   if (ids) {
     try {
-      const r = await asyncLookups(ids, projects, knownTasks, deps.onProgress, deps.fetchFn, new URL("find.pl", deps.href).href);
+      const r = await asyncLookups(ids, projects, knownTasks, deps.onProgress, deps.fetchFn, new URL("find.pl", deps.href).href, deps.idleMs ?? IDLE_MS);
       return { answer: { projectOptions: deps.options, ...r } };
     } catch (e) {
-      if (!(e instanceof FallbackNeeded)) reason = `find.pl failed: ${(e as Error).message ?? e}`;
-      else reason = e.message;
+      if (e instanceof Stopped) throw new Error(e.message); // a hang: SPP's own functions would hang too
+      reason = e instanceof FallbackNeeded ? e.message : `find.pl failed: ${(e as Error).message ?? e}`;
     }
   }
   const page = await deps.pageLookup(projects, knownTasks);

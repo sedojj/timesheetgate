@@ -19,9 +19,11 @@ export type CatalogResult =
 
 const DAY = 24 * 3600e3;
 
-export function chooseMode(c: Catalog | null, s: { triedThisPanel: boolean; now: number; forced: boolean }): Mode {
+/** null: no update now — without a list of its own, a "new" would look everything up again,
+ *  so after a failed first run nothing runs until the next panel or ⚙ → Sync now. */
+export function chooseMode(c: Catalog | null, s: { triedThisPanel: boolean; now: number; forced: boolean }): Mode | null {
   if (s.forced) return "full";
-  if (s.triedThisPanel) return "new"; // one automatic full/check per panel: each freezes nothing now, but costs requests
+  if (s.triedThisPanel) return c && c.source === "extension" ? "new" : null; // one automatic full/check per panel
   if (!c || c.source !== "extension") return "full";
   if (!c.checked || s.now - Date.parse(c.checked) > DAY) return "check";
   return "new";
@@ -36,6 +38,10 @@ const sameList = (a: Catalog | null, b: Catalog) =>
   !!a && JSON.stringify([a.projects, a.time_type_ids]) === JSON.stringify([b.projects, b.time_type_ids]);
 
 export function mergeCatalog(mode: Mode, old: Catalog | null, page: PageAnswer, now: string): { catalog: Catalog; added: number; removed: number; changed: boolean } {
+  // SPP answering no tasks for any project (seen with nothing; possible after a logout) must not empty a list that had them.
+  const looked = Object.values(page.tasks);
+  if (mode !== "new" && looked.length && looked.every((t) => !t.length) && (old?.projects ?? []).some((p) => p.tasks.length))
+    throw new Error("SPP answered no tasks for any project; the list is kept");
   const oldIds = new Set((old?.projects ?? []).map((p) => p.id));
   const offered = new Set(page.projectOptions.map(([id]) => id));
   let built: Catalog;

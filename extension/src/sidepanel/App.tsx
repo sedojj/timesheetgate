@@ -54,6 +54,7 @@ type Data = {
   resolved: Resolved; // this week's resolve records (timelog resolve), used for the plan and then dropped
 };
 const POLL_MS = 5000;
+const CATALOG_IDLE_MS = 60_000; // the panel's own limit for an update that stopped reporting
 const SEP = "\u001f";
 const fmt = (h: number) => String(Math.round(h * 100) / 100);
 
@@ -155,6 +156,8 @@ export function App({ api }: { api: Api }) {
   const loadedRef = useRef(false); // a load has run, so the shown week is known
   const catalogTriedRef = useRef(false); // this panel already ran a full or daily update by itself
   const catalogRunRef = useRef(false);
+  const catalogModeRef = useRef<Mode>("new");
+  const lastProgressRef = useRef(0);
   const [catalogRun, setCatalogRun] = useState<{ mode: Mode; done: number; total: number } | null>(null);
   const [catalogLast, setCatalogLast] = useState<{ at: string; added: number; removed: number; error?: string } | null>(null);
   const weekStartRef = useRef<string | null>(null); // the open timesheet's Sunday
@@ -169,29 +172,42 @@ export function App({ api }: { api: Api }) {
 
   /** Updates the project list in the background (never awaited by a load): SPP's answer is merged
    *  into the saved list; when something changed it is saved and the week planned with it. */
-  async function startCatalog(mode: Mode, current: Catalog | null) {
-    if (catalogRunRef.current) return;
+  async function startCatalog(mode: Mode | null, current: Catalog | null) {
+    if (!mode || catalogRunRef.current) return;
     catalogRunRef.current = true;
+    catalogModeRef.current = mode;
+    lastProgressRef.current = Date.now();
     if (mode !== "new") catalogTriedRef.current = true; // one automatic full/check per panel
-    setCatalogRun({ mode, done: 0, total: 0 });
+    // A cheap update shows only once it has something to look up (no flicker on every load).
+    if (mode !== "new") setCatalogRun({ mode, done: 0, total: 0 });
     const t0 = Date.now();
+    let watch: ReturnType<typeof setInterval> | undefined;
     try {
-      const r = await api.catalog(mode, current?.source === "extension" ? knownOf(current) : {});
+      // The page limits a stuck update itself; this covers a page that went away without saying so.
+      const stuck = new Promise<never>((_, reject) => {
+        watch = setInterval(() => { if (Date.now() - lastProgressRef.current > CATALOG_IDLE_MS) reject(new Error("loading projects stopped answering")); }, 5000);
+      });
+      const r = await Promise.race([api.catalog(mode, current?.source === "extension" ? knownOf(current) : {}), stuck]);
       if ("skipped" in r) return; // no project list on this page (e.g. a submitted week)
       const now = new Date().toISOString();
       const m = mergeCatalog(mode, current?.source === "extension" ? current : null, r.answer, now);
       if (m.changed || mode !== "new") await host(api, { cmd: "save_projects", catalog: m.catalog });
       if (mode !== "new" || m.changed) {
         setCatalogLast({ at: now, added: m.added, removed: m.removed });
+      } else setCatalogLast((l) => (l?.error ? null : l)); // a success clears the last failure
+      if (mode !== "new" || m.changed) {
         logStep(`Project list: ${m.added} new, ${m.removed} removed (${m.catalog.projects.length} projects, ${Math.round((Date.now() - t0) / 1000)} s)${r.fallback ? ` — fallback: ${r.fallback}` : ""}.`);
       }
       if (m.changed) autoReload(); // the week is planned with the new list
     } catch (e) {
       if (e instanceof LostAccess) setAccess("prompt");
-      const error = String((e as Error).message ?? e);
+      const raw = String((e as Error).message ?? e);
+      // Chrome's words when the SPP page goes away mid-update
+      const error = /message channel closed|Receiving end does not exist|Could not establish connection/.test(raw) ? "the SPP page was left or reloaded" : raw;
       setCatalogLast({ at: new Date().toISOString(), added: 0, removed: 0, error });
       logStep(`Project list update failed: ${error}.`);
     } finally {
+      clearInterval(watch);
       catalogRunRef.current = false;
       setCatalogRun(null);
     }
@@ -311,7 +327,11 @@ export function App({ api }: { api: Api }) {
     })().catch((e) => setErrors([String(e?.message ?? e)]));
     api.onTabChange?.(autoReload);
     api.onUnsaved?.(setUnsaved);
-    api.onCatalogProgress?.((p) => setCatalogRun((r) => r && { ...r, ...p }));
+    api.onCatalogProgress?.((p) => {
+      lastProgressRef.current = Date.now();
+      // A cheap update appears once it has something to look up.
+      setCatalogRun((r) => (r ? { ...r, ...p } : catalogRunRef.current && p.total > 0 ? { mode: catalogModeRef.current, ...p } : null));
+    });
     const timer = setInterval(async () => {
       setTick((t) => t + 1);
       if (loadedRef.current && accessRef.current === "granted") fetchIfStale(); // left open: once an hour
@@ -526,6 +546,7 @@ export function App({ api }: { api: Api }) {
           plans: f.plans ?? [], removing: f.removing ?? [], week: f.week ?? null, status: f.result ? status : null,
           notice: waiting ? status : f.notice ?? null,
           catalog: catalogRun ? { done: catalogRun.done, total: catalogRun.total } : null,
+          catalogError: catalogLast?.error ?? null,
         })}
         heartbeat={{ mode: heartbeatMode({ stopped: f.stopped, busy }), tick, periodMs: POLL_MS }}
         onSync={() => sync()}

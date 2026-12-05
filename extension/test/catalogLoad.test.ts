@@ -85,3 +85,36 @@ describe("loadAnswer", () => {
     expect([f.sent, r.answer.projectOptions]).toEqual([[], OPTIONS]);
   });
 });
+
+describe("stopping", () => {
+  const deps2 = (f: any, more: object = {}) => ({
+    options: OPTIONS, href: HREF, searchUrls: SEARCH, fetchFn: f, onProgress: vi.fn(),
+    pageLookup: vi.fn(async () => ({ projectOptions: OPTIONS, tasks: {}, timeTypes: {} })), ...more,
+  });
+  test("after deciding to fall back, no further async request is sent and no progress reported", async () => {
+    let sent = 0;
+    const fetchFn = vi.fn(async (_u: any, init: any) => {
+      sent++;
+      await new Promise((r) => setTimeout(r, 2));
+      return { ok: true, status: 200, text: async () => (init.body.includes("project=10") ? "<html>Log in</html>" : '[null,["1: A",201],["2: B",202]]') } as any;
+    });
+    const d = deps2(fetchFn);
+    await loadAnswer("full", {}, d);
+    const after = sent;
+    await new Promise((r) => setTimeout(r, 30));
+    expect(sent).toBe(after); // nothing more went out
+    expect(d.onProgress.mock.calls.every((c: any[]) => c[0].done === 0)).toBe(true);
+  });
+  test("a request that never answers ends the update after the idle limit", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchFn = vi.fn(() => new Promise(() => {}));
+      const p = loadAnswer("full", {}, { ...deps2(fetchFn), idleMs: 1000 } as any);
+      const caught = p.catch((e) => e);
+      await vi.advanceTimersByTimeAsync(1001);
+      expect(String(await caught)).toContain("loading projects stopped answering");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

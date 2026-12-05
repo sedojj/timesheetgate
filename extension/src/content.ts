@@ -110,7 +110,14 @@ function searchUrls(doc: Document): string[] {
     .flatMap((r: any) => r.fields ?? []).map((f: any) => f.search_url).filter((u: unknown): u is string => typeof u === "string");
 }
 
+/** One update at a time on this page: a second panel asking meanwhile gets the running one's answer. */
+let running: Promise<Answer> | null = null;
 function loadCatalog(mode: Mode, known: Known): Promise<Answer> {
+  running ??= loadCatalogNow(mode, known).finally(() => { running = null; });
+  return running;
+}
+
+function loadCatalogNow(mode: Mode, known: Known): Promise<Answer> {
   const select = document.querySelector<HTMLSelectElement>('select[name^="_c1_r"]');
   const options: [string, string][] = select
     ? [...select.options].filter((o) => o.value && o.value !== ":").map((o) => [o.value, o.text.trim()])

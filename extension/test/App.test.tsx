@@ -216,13 +216,13 @@ describe("sync", () => {
     expect($(root, ".sheet").textContent).toContain("loading projects stopped answering");
   });
 
-  test("a full or daily update runs once per panel; reloads only ask for new projects", async () => {
+  test("a failed first full update is not repeated on reloads (without a list, a cheap one would be a full one)", async () => {
     const api = fakeApi(week(2), [entry(2)], undefined, { projects: { updated: null, source: "recording", projects: [] } });
     api.catalog = vi.fn(async () => { throw new Error("loading projects stopped answering"); });
     await mount(api);
     await act(async () => { api.tabChanged(); await flush(); });
     await act(async () => { api.tabChanged(); await flush(); });
-    expect(api.catalog.mock.calls.map((c: any[]) => c[0])).toEqual(["full", "new", "new"]);
+    expect(api.catalog.mock.calls.map((c: any[]) => c[0])).toEqual(["full"]);
   });
 
   test("a list checked today: each load asks only for new projects; ⚙ → Sync now for everything", async () => {
@@ -250,6 +250,40 @@ describe("sync", () => {
     await act(async () => { api.pushProgress({ done: 1, total: 4 }); });
     expect($(root, "div.footer p.next").textContent).toBe("Sync waits for the project list update · 1 / 4");
     expect([syncBtn(root).classList.contains("filling"), syncBtn(root).style.getPropertyValue("--p")]).toEqual([true, "0.25"]);
+  });
+
+  test("a failed update shows on line 2 too, until an update succeeds", async () => {
+    const api = fakeApi(week(2), [entry(2)], undefined, lastSyncAt(2));
+    api.catalog = vi.fn(async () => { throw new Error("A listener indicated an asynchronous response by returning true, but the message channel closed before a response was received"); });
+    const root = await mount(api);
+    await openSettings(root);
+    await click(btn(root, "Sync now"));
+    await click($(root, ".sheet button.close"));
+    expect($(root, "div.footer p.next").textContent).toBe("Project list not updated: the SPP page was left or reloaded");
+    api.catalog = vi.fn(async () => ({ answer: answerOf(FRESH) }));
+    await openSettings(root);
+    await click(btn(root, "Sync now"));
+    await click($(root, ".sheet button.close"));
+    expect($(root, "div.footer p.next").textContent).not.toContain("Project list not updated");
+  });
+
+  test("a cheap update with nothing to look up shows nothing: no flicker", async () => {
+    const api = fakeApi(week(2), [entry(3)], undefined, lastSyncAt(2));
+    let release!: () => void;
+    api.catalog = vi.fn(() => new Promise((r) => { release = () => r({ answer: answerOf(FRESH) }); }));
+    const root = await mount(api);
+    expect([syncBtn(root).className, $(root, "div.footer p.next").textContent]).toEqual(["sync ready", "Mon 12 · Testing Support: 3 h → SPP"]);
+    await act(async () => { release(); await flush(); });
+  });
+
+  test("⚙ shows the time of the update just run, also when it found nothing new", async () => {
+    const old = { ...FRESH, checked: "2026-12-03T08:00:00Z" };
+    const api = fakeApi(week(2), [entry(2)], undefined, { projects: old });
+    const root = await mount(api);
+    await openSettings(root);
+    await click(btn(root, "Sync now"));
+    const row = [...root.querySelectorAll(".sheet .row")].find((r) => r.textContent!.startsWith("Project list"))!;
+    expect(row.querySelector(".value")!.textContent).not.toContain("3 Dec");
   });
 
   test("a page without the project list (a submitted week) skips the update silently", async () => {
