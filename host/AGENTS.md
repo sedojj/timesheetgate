@@ -19,7 +19,7 @@ change anything here.
 | `resolved.json` | Conflicts the user settled, until the panel has used them | `timelog resolve` only |
 | `calendar/<Sunday>.json` | Optional: the user's meetings of that SPP week (`events`: `start`, `end`, `title`, `description`, `attendees`, `my_status`, `creators`, `created_by_me`, `guests_visible`, `id` shared by a recurring series; `my_status` OWNER is unreliable — Google reports it for events merely on the user's calendar, so trust `created_by_me` or the `status` of `timelog meetings`). Public holidays have `holiday: true`, `date`, `calendar` and `calendar_id`; only `description` "Public holiday" is a day off. Read it to suggest entries; never log a meeting the user has not confirmed | The extension only |
 | `calendar/used.json` | Meetings already turned into hours: `"<event id>\|<date>"` → the line. A meeting counts as used only while that cell still has hours; do not apply this rule yourself, use `timelog meetings` | The panel, `timelog add --meeting` |
-| `claude/` | Claude Code activity log (timelog-claude plugin) | That plugin only |
+| other folders | Data other tools keep next to yours | Those tools only |
 | `config.json` | Optional settings (`hours_per_day`, `workdays`, `hour_step`) | You |
 
 ## Rules for an entry
@@ -95,5 +95,5 @@ to open that week in SPP with the panel.
 
 ## Never
 
-- Never edit `projects.json`, `spp-state.json`, `spp/`, `resolved.json` or anything in `claude/`.
+- Never edit `projects.json`, `spp-state.json`, `spp/`, `resolved.json` or another tool's folder.
 - Never submit a timesheet, or tell the user Sync does — it only saves.

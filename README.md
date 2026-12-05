@@ -1,8 +1,7 @@
 # Timesheetgate — Make Minutes Multiply
 
 Stop clicking through SuiteProjects Pro (SPP) timesheets. Keep your hours in a plain local
-file, let Claude (or any agent, script or app) maintain it, and sync it into SPP with one
-click.
+file, let any AI agent, script or app maintain it, and sync it into SPP with one click.
 
 - **Never submits.** It only saves; "Save & Submit" stays yours. A test enforces this.
 - **Local first.** Your hours live in `entries.csv` in a folder you choose (suggested:
@@ -16,8 +15,7 @@ click.
 
 ```mermaid
 flowchart LR
-  claude["Claude plugin<br/>(timelog-claude)"] --> cli["timelog command<br/>checks the rules"]
-  agents["Gemini · Codex<br/>scripts · apps"] --> cli
+  agents["AI agents<br/>scripts · apps"] --> cli["timelog command<br/>checks the rules"]
   you["You, by hand"] --> file
   cli --> file
   subgraph folder["Your data folder · ~/Timesheetgate"]
@@ -38,10 +36,6 @@ flowchart LR
 | Calendar script | `calendar/` | Optional. Apps Script that returns your meetings to the panel, read-only (see below) |
 | Agent guide | `host/AGENTS.md` | Rules for any AI agent or person editing `entries.csv` |
 
-The Claude Code plugin is a separate repo, [timelog-claude](https://github.com/sedojj/timelog-claude):
-it logs which client each chat worked on and runs the daily review — through the `timelog`
-command, like any other client.
-
 ## Install
 
 **From the Chrome Web Store (unlisted):**
@@ -59,12 +53,12 @@ automatically. Release notes: [GitHub releases](https://github.com/sedojj/timesh
    choose `extension/dist`.
 3. **Choose the data folder:** open an SPP timesheet, click the toolbar icon, then
    **Choose folder**. Create a folder named `Timesheetgate` in your home folder — the
-   `timelog` command and the Claude plugin use `~/Timesheetgate` by default. Change it under ⚙.
+   `timelog` command uses `~/Timesheetgate` by default. Change it under ⚙.
    **Then, once:** click **Keep access** in the panel's yellow bar (or open
    `chrome-extension://<extension id>/sidepanel/sidepanel.html` in a tab), click in that tab and
    choose **Allow on every visit**. Without it Chrome drops the access a few seconds after each
    click, and the panel asks for a click before it can read the file again.
-4. **Optional, the `timelog` command** (for agents, scripts and the Claude plugin; needs
+4. **Optional, the `timelog` command** (for agents and scripts; needs
    Python 3; macOS and Linux):
    ```bash
    sh host/install.sh
@@ -73,8 +67,6 @@ automatically. Release notes: [GitHub releases](https://github.com/sedojj/timesh
    `~/Timesheetgate/AGENTS.md`. An old `~/.timelog` folder moves to `~/Timesheetgate` once.
    **If you chose another folder in the panel**, set `TIMELOG_HOME` to it (for example in
    `~/.zshrc`: `export TIMELOG_HOME="$HOME/Documents/Timesheets"`), then run the installer.
-5. **Optional, for Claude Code users:** install
-   [timelog-claude](https://github.com/sedojj/timelog-claude).
 
 After a code change: `npm run build` in `extension/`, then reload the extension in
 `chrome://extensions`.
@@ -112,12 +104,12 @@ example your time-off project's company-holiday task).
 ## Daily use
 
 1. **Log hours** any way you like:
-   - in Claude: "log 1.5 h to acme", or "review today" at the end of the day;
+   - with an AI agent: tell it to read `~/Timesheetgate/AGENTS.md` first, then just ask
+     ("log 1.5 h to acme", "what is missing this week");
    - with the command: `timelog add --alias acme --task "…" --hours 1.5 --description "…" --note "…"`
      (`timelog --help` lists every command, each with examples);
    - from your calendar: `timelog meetings` lists a day's meetings with your answer and whether
      they are logged; your agent logs the ones you confirm (`timelog add --meeting`);
-   - with another agent: tell it to read `~/Timesheetgate/AGENTS.md` first.
 
    The side panel shows your hours but never changes them: editing is the agents' and the
    command's job.
@@ -163,7 +155,7 @@ example your time-off project's company-holiday task).
 | `resolved.json` | Conflicts you settled with `timelog resolve`, until the panel has used them |
 | `calendar/<Sunday>.json` | Optional: your meetings of that SPP week, as last fetched |
 | `calendar/used.json` | Meetings turned into hours (by the panel or `timelog add --meeting`) |
-| `claude/` | Claude Code activity (timelog-claude plugin only) |
+| other folders | Whatever your own tools keep next to the data (the extension ignores them) |
 | `AGENTS.md` | The agent guide |
 
 Nothing here is sent anywhere except into your own SPP timesheet.
