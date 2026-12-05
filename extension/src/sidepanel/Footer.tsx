@@ -39,6 +39,7 @@ export function Footer(props: {
         )}
       </div>
       <Heartbeat mode={props.heartbeat.mode} tick={props.heartbeat.tick} periodMs={props.heartbeat.periodMs} />
+      <p class="pulse-caption">waiting for timesheet changes</p>
     </div>
   );
 }

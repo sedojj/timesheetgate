@@ -58,11 +58,11 @@ tr.removing td.line small { font-style: italic; }
 /* The divider runs through the middle of the button and bends around it (the half circle below). */
 .footer::before { content: ""; position: absolute; left: 0; right: 0; top: var(--ring); border-top: 1px solid #e3e6ea; }
 .footer > button.gear { position: absolute; top: calc(var(--ring) + 8px); right: 8px; z-index: 3; display: grid; place-items: center;
-  width: 34px; height: 34px; margin: 0; padding: 0; border: 1px solid #d5d9df; border-radius: 50%; font-size: 19px; line-height: 1;
-  color: #4b5563; cursor: pointer; background: radial-gradient(circle at 35% 30%, #ffffff, #e9ecf0 75%);
+  width: 32px; height: 32px; margin: 0; padding: 0; border: 1px solid #d5d9df; border-radius: 8px; font-size: 19px; line-height: 1;
+  color: #4b5563; cursor: pointer; background: linear-gradient(to bottom, #ffffff, #eef0f3);
   box-shadow: 0 2px 5px rgba(17, 24, 39, 0.16), inset 0 -2px 3px rgba(17, 24, 39, 0.06); transition: transform 0.15s, box-shadow 0.15s; }
-.footer > button.gear:hover { color: #111827; transform: rotate(30deg); box-shadow: 0 3px 8px rgba(17, 24, 39, 0.22), inset 0 -2px 3px rgba(17, 24, 39, 0.06); }
-.footer > button.gear:active { transform: rotate(30deg) scale(0.95); box-shadow: 0 1px 2px rgba(17, 24, 39, 0.2), inset 0 2px 3px rgba(17, 24, 39, 0.12); }
+.footer > button.gear:hover { color: #111827; box-shadow: 0 3px 8px rgba(17, 24, 39, 0.22), inset 0 -2px 3px rgba(17, 24, 39, 0.06); }
+.footer > button.gear:active { transform: scale(0.95); box-shadow: 0 1px 2px rgba(17, 24, 39, 0.2), inset 0 2px 3px rgba(17, 24, 39, 0.12); }
 .launch { position: relative; padding-top: 14px; }
 .launch::before { content: ""; position: absolute; top: 0; left: 50%; width: calc(var(--ring) * 2); height: calc(var(--ring) * 2);
   margin-left: calc(var(--ring) * -1); border-radius: 50%; background: #fff; border: 1px solid #e3e6ea; box-sizing: border-box;
@@ -108,6 +108,8 @@ button.sync.filling::after { border-color: transparent; background: conic-gradie
 .launch .next.activity { color: #6b7280; font-style: italic; }
 .footer .heartbeat { position: relative; height: 44px; margin: 2px -8px 0; pointer-events: none; }
 .heartbeat canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* What the pulse is: a faint caption under the middle of the line. */
+.footer .pulse-caption { margin: -6px 0 0; text-align: center; color: #b4b9c1; font-size: 10px; letter-spacing: 0.02em; }
 
 /* ── Setup screen: a big ⚙ where the timesheet goes ───────────────────── */
 .setup { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
