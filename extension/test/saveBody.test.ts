@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import model from "./fixtures/model.json";
 import formFieldsJson from "./fixtures/form-fields.json";
 import { parseModel } from "../src/core/parseModel";
-import { saveBody } from "../src/core/saveBody";
+import { rowsToDelete, saveBody } from "../src/core/saveBody";
 import type { Write } from "../src/core/types";
 import { CATALOG } from "./fixtures/catalog";
 
@@ -196,5 +196,30 @@ describe("saveBody", () => {
   test("refuses unknown names", () => {
     const w: Write = { project: "Nope", task: "t", timeType: "Billable", date: "2026-10-16", value: { hours: 1, description: "d", note: "n" } };
     expect(() => saveBody(fields(), week(), [w], CATALOG)).toThrow("not in projects list: Nope");
+  });
+});
+
+describe("rowsToDelete (what the panel shows), always the rows saveBody deletes", () => {
+  const w0 = () => parseModel(JSON.parse(JSON.stringify(model)), true);
+  const fieldsAt = (n: number) => (formFieldsJson as [string, string][]).map(([k, v]): [string, string] => [k, k === "_total_rows" ? String(n) : v]);
+  const pto = () => w0().lines.find((l) => l.task === "1: PTO [Master Phase]")!;
+  const im = () => w0().lines.find((l) => l.taskId === "6150")!;
+  const PTOL = { project: "Example Co : Time Off", task: "1: PTO [Master Phase]", timeType: "Non-Billable" };
+  const ACME = { project: "Acme Corp : Acme Impl", task: "15: Testing Support [Validate]", timeType: "Billable" };
+  const ptoWrite: Write = { ...PTOL, date: "2026-10-15", value: { hours: 3, description: "d", note: "n" } };
+  const clearIm = (): Write[] => Object.keys(im().cells).map((date) => ({ project: im().project, task: im().task, timeType: im().timeType, date, value: null }));
+  const cases: [string, () => { week: any; writes: Write[] }, number[]][] = [
+    ["an empty line, a write elsewhere", () => ({ week: { ...w0(), lines: [...w0().lines, { ...pto(), row: 5, cells: {} }], emptyRows: [6] }, writes: [ptoWrite] }), [5]],
+    ["an empty line, nothing else to save (a clean-up Sync)", () => ({ week: { ...w0(), lines: [...w0().lines, { ...pto(), row: 5, cells: {} }], emptyRows: [6] }, writes: [] }), [5]],
+    ["a line the save empties", () => ({ week: w0(), writes: clearIm() }), [im().row]],
+    ["a line the save empties, and a new line takes its row", () => ({ week: w0(), writes: [...clearIm(), { ...ACME, date: "2026-10-15", value: { hours: 1, description: "d", note: "n" } }] }), []],
+    ["a blank row SPP kept", () => ({ week: { ...w0(), emptyRows: [5, 6], taskless: { 5: ":" } }, writes: [ptoWrite] }), [5]],
+    ["nothing to delete", () => ({ week: w0(), writes: [ptoWrite] }), []],
+  ];
+  test.each(cases)("%s", (_, make, want) => {
+    const { week, writes } = make();
+    expect(rowsToDelete(week, writes)).toEqual(want);
+    const body = saveBody(fieldsAt(7), week, writes, CATALOG);
+    expect(body.filter(([k]) => k.startsWith("_deleted_row_")).map(([k]) => Number(k.slice(13)))).toEqual(want);
   });
 });

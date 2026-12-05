@@ -1,5 +1,5 @@
 // The one Sync button's look, and what to do about a cell that blocks it. Conflicts and invalid
-// cells are fixed through the agent or the timelog command, never in the panel.
+// cells are fixed with the timelog command (by you or an agent), never in the panel.
 import type { Catalog, CellPlan } from "../core/types";
 
 export type Look = "blocked" | "same" | "ready" | "neutral";
@@ -8,7 +8,7 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
 
 export function syncButton(
   plans: CellPlan[],
-  s: { locked: boolean; unsaved: boolean; busy: boolean; loading: boolean },
+  s: { locked: boolean; unsaved: boolean; busy: boolean; loading: boolean; removals?: number }, // removals: empty rows Sync deletes
 ): { look: Look; label: string; reason: string | null; enabled: boolean } {
   const off = (label: string, reason: string | null) => ({ look: "neutral" as const, label, reason, enabled: false });
   if (s.locked) return off("Sync", "Locked: submitted or approved. Nothing will be written.");
@@ -19,9 +19,10 @@ export function syncButton(
   const [conflicts, invalid, toSpp] = [n("sppChanged"), n("invalid"), n("toSpp")];
   if (conflicts || invalid) {
     const parts = [conflicts && count(conflicts, "conflict", "conflicts"), invalid && `${invalid} invalid`].filter(Boolean);
-    return { look: "blocked", label: `⚠ ${parts.join(", ")} — ask your agent`, reason: null, enabled: false };
+    return { look: "blocked", label: `⚠ ${parts.join(", ")}`, reason: null, enabled: false };
   }
   if (toSpp) return { look: "ready", label: `← Sync ${count(toSpp, "entry", "entries")} to SPP`, reason: null, enabled: true };
+  if (s.removals) return { look: "ready", label: `← Sync: remove ${count(s.removals, "empty row", "empty rows")}`, reason: null, enabled: true };
   return { look: "same", label: "✓ In sync with SPP", reason: null, enabled: false };
 }
 
@@ -29,7 +30,7 @@ export function syncButton(
 export function hintOf(p: CellPlan, ids: string[], weekStart: string, catalog: Catalog): string | null {
   const each = (cmd: (id: string) => string) => ids.map(cmd).join("\n");
   if (p.state === "sppChanged")
-    return `Ask your agent to take SPP's value or keep yours. It sees this cell with: timelog spp --week ${weekStart}`;
+    return `SPP changed since your last Sync. Take SPP's value or keep yours:\ntimelog spp --week ${weekStart}`;
   switch (p.state === "invalid" ? p.problem : undefined) {
     case "notes":
       return each((id) => `timelog edit ${id} --description "…" --note "…"`);

@@ -91,7 +91,7 @@ describe("sync", () => {
     const root = await mount(api);
     expect($(root, ".cell.sppChanged")).not.toBeNull();
     expect([syncBtn(root).className, syncBtn(root).disabled, syncBtn(root).textContent])
-      .toEqual(["sync blocked", true, "⚠ 1 conflict — ask your agent"]);
+      .toEqual(["sync blocked", true, "⚠ 1 conflict"]);
     await click(syncBtn(root));
     expect(api.save).not.toHaveBeenCalled();
     expect(root.textContent).not.toContain("Keep SPP's");
