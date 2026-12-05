@@ -202,13 +202,18 @@ Writes to SPP happen only when the user clicks **Sync**.
 5. **History.** Reading past timesheets seeds `mapping.json` with the user's usual
    project / task / time type combinations.
 
-**Project list load (2026-11-26, from PR #1).** `page.ts` builds the list from the page's own
-`project_tasks` / `pt_to_timetype`, which are synchronous `find.pl` requests: one per project and
-per task, ~200 for a dozen projects. In one go they froze the SPP tab, and a load that hit
-`content.ts`'s 60 s limit restarted on every reload. Now: a pause after each request (a
-`MessageChannel` message, because Chrome throttles timers in hidden tabs), one running load at a
-time, one automatic load per panel (⚙ → Project list → Sync now still forces one), and no `unsaved()`
-check while the panel is hidden.
+**Project list load (2026-11-26, from PR #1; rebuilt 2026-12-05).** The list (`projects.json`) is
+never waited for: the week shows from the saved one, and after each load an update runs by itself —
+`full` on a first run (or ⚙ → Sync now), `check` (every project's tasks again; time types only for
+new tasks) once per panel when `checked` is older than a day, else `new` (only projects the page's
+project select offers newly; adds, never drops). The lookups are SPP's two read-only `find.pl`
+requests (`project_tasks`, `pt_to_timetype`), sent by the content script itself with `fetch`, at
+most 4 at a time, so the SPP tab no longer freezes (before: 306 synchronous requests, ~51 s for 15
+projects); the bodies are exactly the page's (recorded 2026-12-05, `src/core/findpl.ts`). On any
+unexpected answer it falls back to SPP's own functions through `page.ts`, which now also look up
+only what is asked and report progress (30 s without progress ends it). Progress shows in ⚙ →
+Project list and on line 2; Sync waits for a running update. One automatic `full`/`check` per
+panel.
 
 ### SPP page facts (from the phase 1 recordings, 2026-11-11)
 

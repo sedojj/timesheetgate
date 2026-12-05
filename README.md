@@ -144,7 +144,8 @@ example your time-off project's company-holiday task).
 ## Rules SPP enforces (the tools check them for you)
 
 - Project, task and time type must match SPP's names exactly. The extension keeps the list in
-  `projects.json` (⚙ → *Project list* → **Sync now**).
+  `projects.json` and updates it by itself, without freezing SPP: new projects on every load,
+  everything once a day; ⚙ → *Project list* → **Sync now** does it at once.
 - Every hour entry needs a description **and** a note; SPP rejects the whole save otherwise.
 - Hours in half-hour steps; SPP rounds anything else.
 - A submitted or approved week is locked; the panel shows it and writes nothing.
