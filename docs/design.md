@@ -246,6 +246,12 @@ check while the panel is hidden.
   and the panel's reload of that form answer made Chrome re-send it, overwriting a save; removed.
   After a save the panel opens the timesheet with a normal page load (`timesheetUrl`), never a
   tab reload.
+- **A row a save empties, while the same save adds a line** (found 2026-12-05, three experiments in
+  the test week): emptying alone keeps the row, empty, with its own task; emptying plus a new line
+  turns the emptied row into an *empty copy of the new line* (the emptied line is gone). Those
+  copies then stay as empty lines. So Sync writes a new line into the row the same save empties
+  (as changing a row's task in SPP's page does); the Sync log names it "reused". Empty rows made
+  before the fix are still there.
 - **Leftovers SPP keeps:** a saved row with a project but no task (SPP shows "Select...", task
   id 0) is not a line; the panel treats it as a free row (its saved project is kept for the
   unsaved check). Identical lines count as duplicates (and block Sync) only when more than one
