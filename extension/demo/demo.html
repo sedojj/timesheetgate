@@ -15,7 +15,9 @@
                border-radius: 10px; box-shadow: 0 12px 40px rgba(31, 41, 51, .18); overflow: hidden; }
       .frame .bar { height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: #35363a;
                     color: #fff; font-size: 13px; }
-      .frame .panel { zoom: 1.05; padding: 8px; }
+      /* The panel's own height, so its footer sits at the frame's bottom (and Settings fills only the frame). */
+      .frame .panel { zoom: 1.05; padding: 8px; height: 655px; transform: translateZ(0); }
+      .frame .panel .view { min-height: 655px; }
       .frame .panel #app { width: 100%; }
     </style>
   </head>
@@ -25,8 +27,8 @@
       <p>No SPP API access? Keep your hours in a local file that Claude, scripts or you can write — then sync it into SuiteProjects Pro with one click.</p>
       <ul>
         <li>Saves on your click, never submits</li>
-        <li>Asks before changing anything in SPP</li>
-        <li>Drag calendar meetings onto lines</li>
+        <li>Your agent edits, the panel syncs</li>
+        <li>Conflicts stop the button until they are settled</li>
         <li>Everything stays on your computer</li>
       </ul>
     </div>

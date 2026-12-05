@@ -144,8 +144,8 @@ panel fetches it (`credentials: "include"`, host permissions for `script.google.
 
 - When: the shown week (the open timesheet's, else this week) on panel open and when another
   week opens, unless this panel fetched it within the last hour; left open, again once an hour;
-  always on **Refresh calendar**. In the background (about 8 s per fetch), on the main screen
-  next to the last fetch ("first thing when filling a day"). The address is set in ⚙. No polling.
+  always on ⚙ → Calendar → **Refresh**. In the background (about 8 s per fetch); ⚙ shows the
+  last fetch. The address is set in ⚙. No polling.
 - Which week: the open timesheet's (Sunday to Sunday, local midnight, sent as ISO `start`/`end`).
   No timesheet open: the current week.
 - Where: `calendar/<Sunday>.json`, one file per week; a fetch replaces only its own week.
@@ -159,8 +159,8 @@ panel fetches it (`credentials: "include"`, host permissions for `script.google.
   description "Public holiday" for days off. Only that description counts; observances are
   working days. The country code comes from the id's region word (`czech` → `CZ`, a table in
   `src/core/holidays.ts`; two-letter regions are the code), else from the calendar name.
-- **Meetings into hours.** A day header opens the day view (read-only since 2.0; until then
-  meetings could be dragged onto lines). `timelog add --meeting` logs one; `calendar/used.json`
+- **Meetings into hours.** The panel no longer shows meetings (2.0; until then a day view, and
+  before that dragging meetings onto lines). `timelog add --meeting` logs one; `calendar/used.json`
   records `"<event id>|<date>"` → line; a meeting is used while that cell has hours (computed
   when read; every `entries.csv` write drops records whose cell has no hours left).
   `timelog meetings` shows used / free.
@@ -193,7 +193,8 @@ Writes to SPP happen only when the user clicks **Sync**.
      `resolved.json`). Until 2.0 the panel asked once per week: Overwrite / Keep SPP's.
    - A cell going to SPP is invalid when description or note is missing, its time type is not
      one its task allows, or its line is not in `projects.json`.
-   - One Sync button with three looks: blocked (conflicts or invalid cells), in sync, ready.
+   - One round Sync button: ready, blocked (conflicts or invalid cells), in sync, locked — see
+     `docs/superpowers/specs/2026-12-05-panel-look-design.md` for the panel's look.
 3. **Sync (click).** Adds missing lines, writes the planned hour entries, and saves the
    timesheet. It never submits. Then it reads SPP's answer and writes the new base to
    `spp-state.json` (and SPP's copy to `spp/`). It never writes `entries.csv`.
@@ -206,7 +207,7 @@ Writes to SPP happen only when the user clicks **Sync**.
 per task, ~200 for a dozen projects. In one go they froze the SPP tab, and a load that hit
 `content.ts`'s 60 s limit restarted on every reload. Now: a pause after each request (a
 `MessageChannel` message, because Chrome throttles timers in hidden tabs), one running load at a
-time, one automatic load per panel (⚙ Sync project list still forces one), and no `unsaved()`
+time, one automatic load per panel (⚙ → Project list → Sync now still forces one), and no `unsaved()`
 check while the panel is hidden.
 
 ### SPP page facts (from the phase 1 recordings, 2026-11-11)

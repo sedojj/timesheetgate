@@ -95,9 +95,8 @@ const scene = new URLSearchParams(location.search).get("scene") ?? "week";
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   await wait(400);
-  if (scene === "meetings") {
-    const wed = [...document.querySelectorAll("thead th")].find((t) => t.textContent!.startsWith("Wed 18"))!;
-    (wed as HTMLElement).click();
+  if (scene === "settings") {
+    (document.querySelector("div.footer button.gear") as HTMLElement).click();
     await wait(100);
   }
   await wait(200);

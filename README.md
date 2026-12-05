@@ -91,20 +91,20 @@ runs under your own Google account, so no Google Cloud project is needed.
    limits the script to read-only calendar access.
 3. **Deploy** → **New deployment** → ⚙ → **Web app**: *Execute as* **Me**, *Who has access*
    **Only myself** → **Deploy**, and allow the access ("See and download any calendar…").
-4. Copy the **Web app URL** (ends with `/exec`) into the panel: ⚙ → *Calendar script address*
-   → **Save address**.
+4. Copy the **Web app URL** (ends with `/exec`) into the panel: ⚙ → *Calendar* → *Script address*
+   → **Save**.
 
 The panel fetches the open timesheet's week (or this week, with no timesheet open) when it opens
 and when you open another week. A week fetched less than an hour ago is not fetched again when
-you go back and forth; left open, the panel refreshes the shown week once an hour. **Refresh
-calendar** at the top of the panel, next to the time of the last fetch, always fetches. It
+you go back and forth; left open, the panel refreshes the shown week once an hour. ⚙ →
+*Calendar* → *Last fetch* shows when, and **Refresh** always fetches. It
 uses your Google login in Chrome. After you change the script: **Deploy** → **Manage deployments** → ✎ →
 *Version*: **New version** (not the existing one); the URL stays.
 
 **Public holidays.** The script also reads the public-holiday calendars in your Google
 Calendar list (Google adds your country's one by default; more under *Other calendars* →
 *Browse calendars of interest*). A day off shows in the grid header with its flag, e.g.
-"Tue 17 🇨🇿🎉"; click it to see the day. Enter it like any other entry, by you or your agent:
+"Tue 17 🇨🇿🎉" (its name shows on hover). Enter it like any other entry, by you or your agent:
 `timelog add --alias holiday --hours 8 --description "Public holiday CZ" --note "<its name>" --date …`.
 Set that line once: `timelog alias set holiday --project "…" --task "…" --time-type "…"` (for
 example your time-off project's company-holiday task).
@@ -115,31 +115,36 @@ example your time-off project's company-holiday task).
    - in Claude: "log 1.5 h to acme", or "review today" at the end of the day;
    - with the command: `timelog add --alias acme --task "…" --hours 1.5 --description "…" --note "…"`
      (`timelog --help` lists every command, each with examples);
-   - from your calendar: `timelog meetings` lists a day's meetings; your agent logs the ones you
-     confirm (`timelog add --meeting`). In the panel, a day header shows that day's meetings in
-     time order, each with your answer as an icon (✓ accepted, ★ organizer, ? tentative or not
-     answered; declined ones are hidden) and greyed out once logged; **Only accepted** hides the
-     rest behind a "+N not accepted — show" line;
+   - from your calendar: `timelog meetings` lists a day's meetings with your answer and whether
+     they are logged; your agent logs the ones you confirm (`timelog add --meeting`);
    - with another agent: tell it to read `~/Timesheetgate/AGENTS.md` first.
 
    The side panel shows your hours but never changes them: editing is the agents' and the
    command's job.
 2. **Open the week** in SPP and click the toolbar icon. The panel shows the week grouped by
-   project, each cell's state and "What Sync will do". It updates by itself. Click a cell for
-   its values and, if it blocks Sync, what fixes it.
-3. **Click Sync.** The button tells what it can do:
-   - **← Sync 5 entries to SPP** (blue): your timelog goes to SPP;
-   - **✓ In sync with SPP** (green): nothing to do;
-   - **⚠ 2 conflicts — ask your agent** (red): SPP changed since your last Sync (hours typed or
-     corrected in SPP), or an entry cannot be saved. Ask your agent to sort it out: it sees the
-     differences with `timelog spp` and, on your word, takes SPP's value or keeps yours
-     (`timelog resolve`). Nothing in SPP is overwritten without that.
+   project: plain numbers are in sync, a pill (**←3**) is what Sync will write, amber is a cell
+   SPP changed, red one that cannot be saved; rows Sync deletes (empty lines) are greyed out.
+   It updates by itself. Click a cell for its hours, description and note, and for a blocked
+   one what fixes it.
+3. **Press the button** at the bottom. It tells what it can do, and the line under it says what
+   exactly:
+   - **SYNC** (red, pulsing) — "← Sync 5 entries to SPP": your timelog goes to SPP;
+   - **✓** (green) — "In sync with SPP": nothing to do;
+   - **⚠** (striped cover) — "⚠ 2 conflicts": SPP changed since your last Sync (hours typed or
+     corrected in SPP), or an entry cannot be saved. Sort it out with `timelog spp`, and on your
+     word `timelog resolve` takes SPP's value or keeps yours (an agent can do it for you).
+     Nothing in SPP is overwritten without that;
+   - **🔒** — the week is submitted or approved: nothing is written.
+
+   Under it, the heartbeat beats once per check of your files (every 5 s); a flatline means
+   nothing syncs (unsaved edits in SPP, no folder access, a locked week). ⚙ in the corner opens
+   Settings: the data folder, the project list (**Sync now**), the calendar and the Sync log.
 4. **Submit in SPP** when the week is complete.
 
 ## Rules SPP enforces (the tools check them for you)
 
 - Project, task and time type must match SPP's names exactly. The extension keeps the list in
-  `projects.json` (⚙ → *Sync project list*).
+  `projects.json` (⚙ → *Project list* → **Sync now**).
 - Every hour entry needs a description **and** a note; SPP rejects the whole save otherwise.
 - Hours in half-hour steps; SPP rounds anything else.
 - A submitted or approved week is locked; the panel shows it and writes nothing.

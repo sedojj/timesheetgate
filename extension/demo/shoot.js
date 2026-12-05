@@ -14,7 +14,7 @@ esbuild.buildSync({
   format: "iife", target: "chrome114", jsx: "automatic", jsxImportSource: "preact", logLevel: "warning",
 });
 
-for (const scene of ["week", "meetings"]) {
+for (const scene of ["week", "settings"]) {
   const png = join(__dirname, "out", `${scene}.png`);
   execFileSync(CHROME, [
     "--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=1", "--window-size=1280,800",
