@@ -20,12 +20,16 @@ export function describeSave(body: Pair[], before: SppWeek, after: SppWeek | nul
     const m = /^_c1_r(\d+)$/.exec(k);
     if (m && !lineRows.has(Number(m[1])) && v && v !== ":") rows.add(Number(m[1]));
   }
-  for (const row of [...rows].sort((a, b) => a - b)) {
+  // Rows that had a line and get another task: a new line in a row this save empties.
+  const reused = new Map(before.lines.filter((l) => value(`_c2_r${l.row}`) !== undefined && value(`_c2_r${l.row}`) !== l.taskId)
+    .map((l) => [l.row, l.taskId]));
+  for (const row of [...rows, ...reused.keys()].sort((a, b) => a - b)) {
     const days = Object.values(before.dayCols)
       .map((col) => [col, value(`_c${col}_r${row}`)] as const)
       .filter(([, h]) => h)
       .map(([col, h]) => `c${col}=${h} note="${value(`_c${col}_r${row}_dialog_notes`) ?? ""}"`);
-    out.push(`Row ${row} (new): ${value(`_c1_r${row}`)} / ${value(`_c2_r${row}`)} / ${value(`_c3_r${row}`)}; ${days.join(", ") || "no hours"}.`);
+    const what = reused.has(row) ? `reused, was task ${reused.get(row)}` : "new";
+    out.push(`Row ${row} (${what}): ${value(`_c1_r${row}`)} / ${value(`_c2_r${row}`)} / ${value(`_c3_r${row}`)}; ${days.join(", ") || "no hours"}.`);
   }
   out.push(after
     ? `SPP's answer: lines in rows ${after.lines.map((l) => l.row).join(", ") || "none"}; empty rows ${after.emptyRows.join(", ") || "none"}; ${after.errors.length} error(s).`

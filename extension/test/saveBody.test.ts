@@ -81,6 +81,41 @@ describe("saveBody", () => {
     expect(get(body, "_total_rows")).toEqual(["7"]);
   });
 
+  // SPP turns a row a save empties into an empty copy of a line that save adds (seen 2026-12-05,
+  // experiment 2 in the October test week). So a new line goes into the row the save empties.
+  const ACME = { project: "Acme Corp : Acme Impl", task: "15: Testing Support [Validate]", timeType: "Billable" };
+  const imRow = () => week().lines.find((l) => l.taskId === "6150")!;
+  const moveIm = (): Write[] => {
+    const im = imRow();
+    const [date, c] = Object.entries(im.cells)[0];
+    return [{ project: im.project, task: im.task, timeType: im.timeType, date, value: null },
+      { ...ACME, date, value: { hours: c.hours, description: "moved", note: "n" } }];
+  };
+
+  test("a new line goes into the row this save empties, not into the draft row", () => {
+    const im = imRow();
+    const col = Object.values(im.cells)[0].col;
+    const body = saveBody(fields(), week(), moveIm(), CATALOG);
+    expect([get(body, `_c1_r${im.row}`), get(body, `_c2_r${im.row}`), get(body, `_c3_r${im.row}`)]).toEqual([["1160:11372"], ["259870"], ["9"]]);
+    expect(get(body, `_c${col}_r${im.row}`)).toEqual(["1"]);
+    expect(get(body, `_c${col}_r${im.row}_dialog_description`)).toEqual(["moved"]);
+    expect(get(body, "_c2_r5")).toEqual(["0"]); // the draft row stays empty
+    expect(get(body, "_total_rows")).toEqual(get(fields(), "_total_rows"));
+  });
+
+  test("an emptied row with no new line keeps its own task", () => {
+    const im = imRow();
+    const body = saveBody(fields(), week(), [moveIm()[0]], CATALOG);
+    expect(get(body, `_c2_r${im.row}`)).toEqual(["6150"]);
+  });
+
+  test("a second new line still takes the draft row", () => {
+    const [date] = Object.keys(imRow().cells);
+    const other = { ...ACME, task: "13: Configuration/Data Loads [Model]", date, value: { hours: 2, description: "d", note: "n" } };
+    const body = saveBody(fields(), week(), [...moveIm(), other], CATALOG);
+    expect([get(body, `_c2_r${imRow().row}`), get(body, "_c2_r5")]).toEqual([["259870"], ["259868"]]);
+  });
+
   test("day values come from the model, not from unsaved typing", () => {
     const typed = fields().map(([k, v]): [string, string] =>
       k === "_c5_r1" ? [k, "9"] : k === "_c9_r5" ? [k, "4"] : k === "_c1_r5" ? [k, "915:483"] : [k, v]);

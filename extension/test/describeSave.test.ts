@@ -22,3 +22,14 @@ test("names the empty rows, what each new row gets, and SPP's answer", () => {
   expect(lines).toContain('Row 7 (new): 1160:11372 / 259868 / 9; c9=2 note="".');
   expect(lines[lines.length - 1]).toMatch(/^SPP's answer: lines in rows 1, 2, 3, 4; empty rows 5; 0 error\(s\)\.$/);
 });
+
+test("a row the save empties and gives to a new line is logged as reused, with its old task", () => {
+  const w = week();
+  const im = w.lines.find((l) => l.taskId === "6150")!;
+  const [date, c] = Object.entries(im.cells)[0];
+  const body = saveBody(formFieldsJson as [string, string][], w, [
+    { project: im.project, task: im.task, timeType: im.timeType, date, value: null },
+    { project: "Acme Corp : Acme Impl", task: "15: Testing Support [Validate]", timeType: "Billable", date, value: { hours: c.hours, description: "d", note: "n" } },
+  ], CATALOG);
+  expect(describeSave(body, w, null)).toContain(`Row ${im.row} (reused, was task 6150): 1160:11372 / 259870 / 9; c${c.col}=${c.hours} note="n".`);
+});

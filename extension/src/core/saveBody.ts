@@ -61,16 +61,31 @@ export function saveBody(formFields: Pair[], week: SppWeek, writes: Write[], cat
     if (!lineRow.has(k) || (hasHours && !filled.has(k))) lineRow.set(k, l.row);
     if (hasHours) filled.add(k);
   }
-  // New lines go into the page's draft row(s), then the rows after the last one, as SPP's page
-  // does when you type (it adds a draft row and raises _total_rows; see below).
+  // Rows this save empties: every hour on a line is written empty. SPP turns such a row into an
+  // empty copy of a line the same save adds (seen 2026-12-05), so new lines go into these rows
+  // first, as you would change the task of a row in SPP's page.
+  const keyOf = (x: { project: string; task: string; timeType: string }) => [x.project, x.task, x.timeType].join(SEP);
+  const emptied = week.lines
+    .filter((l) => Object.keys(l.cells).length && lineRow.get(keyOf(l)) === l.row)
+    .filter((l) => {
+      const mine = writes.filter((w) => keyOf(w) === keyOf(l));
+      const cleared = new Set(mine.filter((w) => !w.value).map((w) => w.date));
+      return !mine.some((w) => w.value) && Object.keys(l.cells).every((d) => cleared.has(d));
+    })
+    .map((l) => l.row)
+    .sort((a, b) => a - b);
+  // Then the page's draft row(s), then the rows after the last one, as SPP's page does when you
+  // type (it adds a draft row and raises _total_rows; see below).
   const free = [...week.emptyRows];
   let next = Math.max(0, ...week.lines.map((l) => l.row), ...week.emptyRows) + 1;
-  for (const w of writes) {
-    const lineKey = [w.project, w.task, w.timeType].join(SEP);
+  // Emptying writes first, so a new line's hours in a reused row are not cleared after them.
+  const ordered = [...writes.filter((w) => !w.value), ...writes.filter((w) => w.value)];
+  for (const w of ordered) {
+    const lineKey = keyOf(w);
     let row = lineRow.get(lineKey);
     if (row === undefined) {
       const [projectId, taskId, timeTypeId] = ids(catalog, w);
-      row = free.length ? free.shift()! : next++;
+      row = emptied.length ? emptied.shift()! : free.length ? free.shift()! : next++;
       lineRow.set(lineKey, row);
       set(`_c1_r${row}`, projectId);
       set(`_c2_r${row}`, taskId);
