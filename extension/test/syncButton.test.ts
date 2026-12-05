@@ -19,17 +19,17 @@ describe("syncButton", () => {
     ["busy", [p("toSpp")], { ...idle, busy: true }, { look: "neutral", label: "Syncing…", reason: null, enabled: false }],
     ["loading", [p("toSpp")], { ...idle, loading: true }, { look: "neutral", label: "Loading…", reason: null, enabled: false }],
     ["conflicts and invalid", [p("sppChanged"), p("sppChanged"), p("invalid", "notes"), p("toSpp")], idle,
-      { look: "blocked", label: "⚠ 2 conflicts, 1 invalid", reason: null, enabled: false }],
-    ["one conflict", [p("sppChanged")], idle, { look: "blocked", label: "⚠ 1 conflict", reason: null, enabled: false }],
-    ["only invalid", [p("invalid", "notes")], idle, { look: "blocked", label: "⚠ 1 invalid", reason: null, enabled: false }],
+      { look: "blocked", label: "2 conflicts, 1 invalid", reason: null, enabled: false }],
+    ["one conflict", [p("sppChanged")], idle, { look: "blocked", label: "1 conflict", reason: null, enabled: false }],
+    ["only invalid", [p("invalid", "notes")], idle, { look: "blocked", label: "1 invalid", reason: null, enabled: false }],
     ["ready, several", [p("toSpp"), p("toSpp"), p("same")], idle, { look: "ready", label: "← Sync 2 entries to SPP", reason: null, enabled: true }],
     ["ready, one", [p("toSpp")], idle, { look: "ready", label: "← Sync 1 entry to SPP", reason: null, enabled: true }],
-    ["in sync", [p("same")], idle, { look: "same", label: "✓ In sync with SPP", reason: null, enabled: false }],
+    ["in sync", [p("same")], idle, { look: "same", label: "In sync with SPP", reason: null, enabled: false }],
     ["only empty rows to remove", [p("same")], { ...idle, removals: 2 }, { look: "ready", label: "← Sync: remove 2 empty rows", reason: null, enabled: true }],
     ["one empty row to remove", [], { ...idle, removals: 1 }, { look: "ready", label: "← Sync: remove 1 empty row", reason: null, enabled: true }],
     ["entries and an empty row", [p("toSpp")], { ...idle, removals: 1 }, { look: "ready", label: "← Sync 1 entry to SPP", reason: null, enabled: true }],
-    ["a conflict blocks removing too", [p("sppChanged")], { ...idle, removals: 1 }, { look: "blocked", label: "⚠ 1 conflict", reason: null, enabled: false }],
-    ["empty week is in sync", [], idle, { look: "same", label: "✓ In sync with SPP", reason: null, enabled: false }],
+    ["a conflict blocks removing too", [p("sppChanged")], { ...idle, removals: 1 }, { look: "blocked", label: "1 conflict", reason: null, enabled: false }],
+    ["empty week is in sync", [], idle, { look: "same", label: "In sync with SPP", reason: null, enabled: false }],
   ] as const)("%s", (_, plans, s, want) => {
     expect(syncButton([...plans], s)).toEqual(want);
   });

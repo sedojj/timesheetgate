@@ -410,13 +410,11 @@ export function App({ api }: { api: Api }) {
   // Chrome keeps the grant for good only after "Allow on every visit", which it offers in a tab.
   const bar = (
     <p class="bar">
-      Click anywhere to load your timesheet file.
       {api.openTab && (
         <>
-          {" "}
           <button onClick={api.openTab}>Keep access</button>
-          <br />
-          <small>Once: in the tab that opens, click, then choose "Allow on every visit".</small>
+          {" "}
+          <small>so this does not happen again: in the tab that opens, click, then choose "Allow on every visit".</small>
         </>
       )}
     </p>
@@ -441,7 +439,7 @@ export function App({ api }: { api: Api }) {
         {errors.map((e) => <p class="error">{e}</p>)}
         {footer({
           look: "neutral", setup, enabled: false,
-          label: setup ? "Set up first" : access === "checking" ? "Loading…" : "Click anywhere to load your timesheet file",
+          label: setup ? "Set up first" : access === "checking" ? "Loading…" : "No access to your folder",
           stopped: setup ? "noFolder" : access === "prompt" ? "access" : null,
         })}
       </div>
@@ -544,7 +542,7 @@ export function App({ api }: { api: Api }) {
       <Footer
         look={f.look}
         icon={iconOf(f.look, { locked: !!f.locked, busy, setup: !!f.setup })}
-        label={f.label}
+        label={waiting ? "Saved — click to finish" : f.label}
         enabled={f.enabled}
         spinning={(slow || (!!catalogRun && !catalogRun.total)) && !waiting}
         progress={catalogRun?.total ? catalogRun.done / catalogRun.total : null}
@@ -601,7 +599,7 @@ export function App({ api }: { api: Api }) {
       {errors.map((e) => <p class="error">{e}</p>)}
       {footer({
         look: button.look, locked: week.locked, enabled: button.enabled,
-        label: week.locked ? "🔒 Submitted or approved" : unsaved ? "Save or discard your edits in SPP first" : button.label,
+        label: week.locked ? "Submitted or approved" : unsaved ? "Save or discard your edits in SPP first" : button.label,
         stopped: access === "prompt" ? "access" : unsaved ? "unsaved" : week.locked ? "locked" : null,
         plans, removing: [...removing], week, result: true, notice: week.message,
       })}

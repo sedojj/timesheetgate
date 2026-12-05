@@ -19,11 +19,11 @@ export function syncButton(
   const [conflicts, invalid, toSpp] = [n("sppChanged"), n("invalid"), n("toSpp")];
   if (conflicts || invalid) {
     const parts = [conflicts && count(conflicts, "conflict", "conflicts"), invalid && `${invalid} invalid`].filter(Boolean);
-    return { look: "blocked", label: `⚠ ${parts.join(", ")}`, reason: null, enabled: false };
+    return { look: "blocked", label: parts.join(", "), reason: null, enabled: false }; // the face shows ⚠
   }
   if (toSpp) return { look: "ready", label: `← Sync ${count(toSpp, "entry", "entries")} to SPP`, reason: null, enabled: true };
   if (s.removals) return { look: "ready", label: `← Sync: remove ${count(s.removals, "empty row", "empty rows")}`, reason: null, enabled: true };
-  return { look: "same", label: "✓ In sync with SPP", reason: null, enabled: false };
+  return { look: "same", label: "In sync with SPP", reason: null, enabled: false }; // the face shows ✓
 }
 
 /** What fixes a blocked cell: words for the agent, or the command (one line per entry id). */

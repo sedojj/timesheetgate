@@ -7,7 +7,7 @@ export type Line2 = { text: string; kind: "activity" | "next" | "problem" | "res
 
 const STOPPED: Record<Exclude<Stopped, null>, string> = {
   unsaved: "Nothing syncs until SPP's page has no unsaved edits.",
-  access: "Flatline: click anywhere to wake me up.",
+  access: "Click anywhere to get it back",
   locked: "Nothing will be written.",
   noSheet: "The panel follows the timesheet open in the SPP tab.",
   noFolder: "⚙ → Data → Folder → Choose…",
@@ -50,8 +50,16 @@ export function line2(s: {
         ? { text: `Removes the empty ${gone.join(", ")} row${gone.length === 1 ? "" : "s"}`, kind: "next" }
         : { text: `Removes ${rows(s.removing.length)}`, kind: "next" };
     }
-    const what = `${day(first.date)} · ${short(first.task)}: ${first.local ? `${fmt(first.local.hours)} h → SPP` : "clear in SPP"}`;
-    return { text: what + more(todo.length - 1) + (s.removing.length ? ` · removes ${rows(s.removing.length)}` : ""), kind: "next" };
+    const removes = s.removing.length ? ` · removes ${rows(s.removing.length)}` : "";
+    // One or two changes by name; more as a summary (the table's pills show each one).
+    if (todo.length <= 2) {
+      const named = todo.map((p) => `${day(p.date)} · ${short(p.task)}: ${p.local ? `${fmt(p.local.hours)} h` : "cleared"}`);
+      return { text: named.join("; ") + removes, kind: "next" };
+    }
+    const writes = todo.filter((p) => p.local), clears = todo.length - writes.length;
+    const hoursTotal = fmt(writes.reduce((t, p) => t + p.local!.hours, 0));
+    const parts = [writes.length && `${writes.length} entries · ${hoursTotal} h → SPP`, clears && `${clears} cleared`].filter(Boolean);
+    return { text: parts.join(" · ") + removes, kind: "next" };
   }
   if (s.look === "blocked") {
     const bad = s.plans.filter((p) => p.state === "sppChanged" || p.state === "invalid");

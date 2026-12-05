@@ -119,10 +119,10 @@ example your time-off project's company-holiday task).
    It updates by itself. Click a cell for its hours, description and note, and for a blocked
    one what fixes it.
 3. **Press the button** at the bottom. It tells what it can do, and the line under it says what
-   exactly:
+   exactly (one or two changes by name, more as a count: "12 entries · 40 h → SPP"):
    - **SYNC** (red, pulsing) — "← Sync 5 entries to SPP": your timelog goes to SPP;
    - **✓** (green) — "In sync with SPP": nothing to do;
-   - **⚠** (striped cover) — "⚠ 2 conflicts": SPP changed since your last Sync (hours typed or
+   - **⚠** (striped cover) — "2 conflicts": SPP changed since your last Sync (hours typed or
      corrected in SPP), or an entry cannot be saved. Sort it out with `timelog spp`, and on your
      word `timelog resolve` takes SPP's value or keeps yours (an agent can do it for you).
      Nothing in SPP is overwritten without that;

@@ -17,7 +17,7 @@ const base = { stopped: null, busy: false, activity: null, look: "same" as const
 describe("line2", () => {
   test.each([
     ["unsaved", { stopped: "unsaved" }, "Nothing syncs until SPP's page has no unsaved edits."],
-    ["access", { stopped: "access" }, "Flatline: click anywhere to wake me up."],
+    ["access", { stopped: "access" }, "Click anywhere to get it back"],
     ["locked", { stopped: "locked" }, "Nothing will be written."],
     ["no timesheet", { stopped: "noSheet", week: null }, "The panel follows the timesheet open in the SPP tab."],
     ["no folder", { stopped: "noFolder", week: null }, "⚙ → Data → Folder → Choose…"],
@@ -36,8 +36,14 @@ describe("line2", () => {
 
   test("ready: the first change, how many more, the rows it removes", () => {
     const plans = [p("toSpp", "9: Kickoff [Mobilize]", "2026-10-15", { local: c(0.5) }), p("toSpp", "9: Kickoff [Mobilize]", "2026-10-16", { local: null }), p("same", "2: x", "2026-10-12")];
-    expect(line2({ ...base, look: "ready", plans, removing: [5] }).text).toBe("Thu 15 · Kickoff: 0.5 h → SPP · +1 more · removes 1 empty row");
-    expect(line2({ ...base, look: "ready", plans: [plans[1]] }).text).toBe("Fri 16 · Kickoff: clear in SPP");
+    expect(line2({ ...base, look: "ready", plans, removing: [5] }).text).toBe("Thu 15 · Kickoff: 0.5 h; Fri 16 · Kickoff: cleared · removes 1 empty row");
+    expect(line2({ ...base, look: "ready", plans: [plans[1]] }).text).toBe("Fri 16 · Kickoff: cleared");
+  });
+
+  test("ready with more than two changes: a summary — the table's pills show each one", () => {
+    const plans = [1, 2, 0.5].map((h, i) => p("toSpp", "9: Kickoff", `2026-10-1${i + 2}`, { local: c(h) }));
+    plans.push(p("toSpp", "9: Kickoff", "2026-10-16", { local: null }));
+    expect(line2({ ...base, look: "ready", plans, removing: [7, 8] }).text).toBe("3 entries · 3.5 h → SPP · 1 cleared · removes 2 empty rows");
   });
 
   test("ready with only rows to remove names them", () => {
@@ -80,9 +86,9 @@ describe("heartbeatMode", () => {
 describe("line2: names and notices", () => {
   test("a task name is cut only at ' -', ' [' or ' (' — not inside a hyphenated word", () => {
     const plans = [p("toSpp", "12: Pre-Sales Support - Non-Billable [Prof. Services]", "2026-10-15", { local: c(2) })];
-    expect(line2({ ...base, look: "ready", plans }).text).toBe("Thu 15 · Pre-Sales Support: 2 h → SPP");
+    expect(line2({ ...base, look: "ready", plans }).text).toBe("Thu 15 · Pre-Sales Support: 2 h");
     expect(line2({ ...base, look: "ready", plans: [p("toSpp", "3: E-invoicing(Build)", "2026-10-15", { local: c(1) })] }).text)
-      .toBe("Thu 15 · E-invoicing(Build): 1 h → SPP");
+      .toBe("Thu 15 · E-invoicing(Build): 1 h");
   });
 
   test("a notice (SPP's page message, or SPP saved and waits for a click) wins over everything", () => {

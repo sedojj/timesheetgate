@@ -97,7 +97,7 @@ describe("sync", () => {
     const root = await mount(api);
     expect($(root, ".cell.sppChanged")).not.toBeNull();
     expect([syncBtn(root).className, syncBtn(root).disabled, syncBtn(root).textContent])
-      .toEqual(["sync blocked", true, "⚠ 1 conflict"]);
+      .toEqual(["sync blocked", true, "1 conflict"]);
     await click(syncBtn(root));
     expect(api.save).not.toHaveBeenCalled();
     expect(root.textContent).not.toContain("Keep SPP's");
@@ -178,7 +178,7 @@ describe("sync", () => {
     const api = fakeApi(week(2, true), [entry(3)]);
     const root = await mount(api);
     expect([syncBtn(root).className, syncBtn(root).disabled, syncBtn(root).dataset.icon]).toEqual(["sync neutral locked", true, "🔒"]);
-    expect([syncBtn(root).textContent, $(root, "div.footer p.next").textContent]).toEqual(["🔒 Submitted or approved", "Nothing will be written."]);
+    expect([syncBtn(root).textContent, $(root, "div.footer p.next").textContent]).toEqual(["Submitted or approved", "Nothing will be written."]);
     expect($(root, "div.footer .heartbeat.flat")).not.toBeNull();
     await click(syncBtn(root));
     expect(api.save).not.toHaveBeenCalled();
@@ -260,7 +260,7 @@ describe("sync", () => {
     let release!: () => void;
     api.catalog = vi.fn(() => new Promise((r) => { release = () => r({ answer: answerOf(FRESH) }); }));
     const root = await mount(api);
-    expect([syncBtn(root).className, $(root, "div.footer p.next").textContent]).toEqual(["sync ready", "Mon 12 · Testing Support: 3 h → SPP"]);
+    expect([syncBtn(root).className, $(root, "div.footer p.next").textContent]).toEqual(["sync ready", "Mon 12 · Testing Support: 3 h"]);
     await act(async () => { release(); await flush(); });
   });
 
@@ -411,7 +411,8 @@ describe("data folder", () => {
   test("a stored folder loads on the first click anywhere, not before", async () => {
     const api = withFolder(fakeApi(week(2), [entry(2)]), "prompt");
     const root = await mount(api);
-    expect(root.textContent).toContain("Click anywhere to load your timesheet file");
+    expect([syncBtn(root).textContent, $(root, "div.footer p.next").textContent]).toEqual(["No access to your folder", "Click anywhere to get it back"]);
+    expect(root.textContent).not.toContain("Click anywhere to load"); // said once, not three times
     expect(calls(api, "week")).toHaveLength(0);
     await click(root.querySelector("p")!);
     expect(api.folder.activate).toHaveBeenCalledTimes(1);
@@ -490,7 +491,7 @@ describe("data folder", () => {
       const root = await mount(api);
       api.lost = 1;
       await tick();
-      expect(root.textContent).toContain("Click anywhere to load your timesheet file");
+      expect($(root, "div.footer p.next").textContent).toBe("Click anywhere to get it back");
       expect($(root, ".cell.same")).not.toBeNull();
       expect(root.querySelectorAll(".error")).toHaveLength(0);
       expect($(root, "div.footer .heartbeat.flat")).not.toBeNull(); // not watching entries.csv: a flatline
@@ -521,12 +522,13 @@ describe("data folder", () => {
     expect(syncBtn(root).disabled).toBe(true);
     expect($(root, "div.footer p.next").textContent).toBe("Saved to SPP. Click anywhere to finish the Sync record in your folder.");
     expect(syncBtn(root).classList.contains("busy")).toBe(false); // waiting for you, not working
+    expect(syncBtn(root).textContent).toBe("Saved — click to finish");
     await click($(root, ".bar"));
     const [first, second] = calls(api, "save_load").filter((m: any) => m.base);
     expect(second).toEqual(first);
     expect(api.save).toHaveBeenCalledTimes(1);
     expect($(root, ".cell.same")).not.toBeNull();
-    expect(syncBtn(root).textContent).toBe("✓ In sync with SPP"); // the green button is the confirmation
+    expect(syncBtn(root).textContent).toBe("In sync with SPP"); // the green button is the confirmation
   });
 });
 
@@ -707,7 +709,7 @@ describe("removing empty rows", () => {
     expect([syncBtn(root).textContent, syncBtn(root).disabled]).toEqual(["← Sync: remove 1 empty row", false]);
     await click(syncBtn(root));
     expect(api.save.mock.calls[0][0]).toEqual([]);
-    expect(syncBtn(root).textContent).toBe("✓ In sync with SPP");
+    expect(syncBtn(root).textContent).toBe("In sync with SPP");
     await openSettings(root);
     expect(sheetLog(root)).toContain("Saved: SPP kept 0 cell(s), 1 empty row(s) deleted.");
   });
@@ -739,7 +741,7 @@ describe("new lines in one Sync", () => {
     expect(api.save).toHaveBeenCalledTimes(1);
     expect(api.save.mock.calls[0][0].map((w: any) => w.task).sort()).toEqual([C, T, G].sort());
     expect(root.textContent).not.toContain("Sync again");
-    expect(syncBtn(root).textContent).toBe("✓ In sync with SPP");
+    expect(syncBtn(root).textContent).toBe("In sync with SPP");
   });
 });
 
