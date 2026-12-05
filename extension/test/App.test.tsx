@@ -9,7 +9,13 @@ import { CATALOG } from "./fixtures/catalog";
 
 const DAYS = ["2026-10-11", "2026-10-12", "2026-10-13", "2026-10-14", "2026-10-15", "2026-10-16", "2026-10-17"];
 const P = "Acme Corp : Acme Impl", T = "15: Testing Support [Validate]", C = "13: Configuration/Data Loads [Model]", Y = "Billable";
-const FRESH: Catalog = { ...CATALOG, updated: new Date().toISOString() };
+const FRESH: Catalog = { ...CATALOG, source: "extension", updated: new Date().toISOString(), checked: new Date().toISOString() };
+/** A catalog as the page would answer it (the content script's PageAnswer). */
+const answerOf = (c: Catalog) => ({
+  projectOptions: c.projects.map((p) => [p.id, p.name]),
+  tasks: Object.fromEntries(c.projects.map((p) => [p.id, p.tasks.map((t) => [t.name, t.id])])),
+  timeTypes: Object.fromEntries(c.projects.flatMap((p) => p.tasks.map((t) => [t.id, t.time_types.map((n) => [n, c.time_type_ids[n]])]))),
+});
 const PTO = { project: "Example Co : Time Off", task: "1: PTO [Master Phase]", time_type: "Non-Billable" };
 
 const line = (task: string, cells: SppLine["cells"] = {}, row = 1): SppLine =>
@@ -30,14 +36,16 @@ function fakeApi(w: SppWeek | null, entries: LocalEntry[], after?: SppWeek | nul
     stamp: "a", unsavedFlag: false, aliases: {},
     week: vi.fn(async () => w),
     host: vi.fn(async (msg: any) =>
-      msg.cmd === "week" ? { ok: true, entries, base: null, projects: FRESH, stamp: "a", aliases: api.aliases, ...extra }
+      msg.cmd === "week" ? { ok: true, entries, base: null, projects: FRESH, stamp: "a", aliases: api.aliases, ...extra, ...(api.saved ? { projects: api.saved } : {}) }
+      : msg.cmd === "save_projects" ? ((api.saved = msg.catalog), { ok: true }) // stored, as the data folder does
       : msg.cmd === "stamp" ? { ok: true, stamp: api.stamp } : { ok: true }),
-    catalog: vi.fn(async () => FRESH),
+    catalog: vi.fn(async () => ({ answer: answerOf(FRESH) })),
     save: vi.fn(async () => ({ errors: [], message: "saved", week: after === undefined ? w : after })),
     reload: vi.fn(async () => {}),
     onTabChange: (cb: () => void) => { api.tabChanged = cb; },
     unsaved: vi.fn(async () => api.unsavedFlag),
     onUnsaved: (cb: (u: boolean) => void) => { api.pushUnsaved = cb; },
+    onCatalogProgress: (cb: (p: { done: number; total: number }) => void) => { api.pushProgress = cb; },
   };
   return api;
 }
@@ -162,14 +170,16 @@ describe("sync", () => {
     expect(calls(api, "save_load").filter((m: any) => m.base)).toEqual([]);
   });
 
-  test("while a load runs, Sync keeps its look but is disabled and does nothing", async () => {
+  test("while the project list updates, Sync keeps its look, is disabled, does nothing, and line 2 says why", async () => {
     const api = fakeApi(week(null), [entry(3)], week(3));
     const root = await mount(api);
     let release!: () => void;
-    api.catalog = vi.fn(() => new Promise((r) => { release = () => r(FRESH); })); // ⚙ Sync now takes seconds
-    await click(btn(root, "⚙"));
+    api.catalog = vi.fn(() => new Promise((r) => { release = () => r({ answer: answerOf(FRESH) }); })); // ⚙ Sync now takes seconds
+    await openSettings(root);
     await click(btn(root, "Sync now"));
-    expect([syncBtn(root).className, syncBtn(root).disabled]).toEqual(["sync ready", true]);
+    await click($(root, ".sheet button.close"));
+    expect([syncBtn(root).className, syncBtn(root).disabled]).toEqual(["sync ready busy", true]); // no total yet: the ring spins
+    expect($(root, "div.footer p.next").textContent).toBe("Sync waits for the project list update · 0 / 0");
     await act(async () => { syncBtn(root).disabled = false; syncBtn(root).click(); await flush(); }); // even if clicked
     expect(api.save).not.toHaveBeenCalled();
     await act(async () => { release(); await flush(); await flush(); });
@@ -186,23 +196,68 @@ describe("sync", () => {
     expect(api.save).not.toHaveBeenCalled();
   });
 
-  test("the project list refreshes when stale; a failure keeps the panel", async () => {
+  test("a first run looks up the full list in the background: the week shows before it ends, then it is saved", async () => {
     const api = fakeApi(week(2), [entry(2)], undefined, { projects: { updated: null, source: "recording", projects: [] } });
-    await mount(api);
-    expect(calls(api, "save_projects")).toHaveLength(1);
-    api.catalog = vi.fn(async () => { throw new Error("project list not found on the page"); });
+    let release!: () => void;
+    api.catalog = vi.fn(() => new Promise((r) => { release = () => r({ answer: answerOf(FRESH) }); }));
     const root = await mount(api);
-    expect($(root, ".cell.same")).not.toBeNull();
-    expect(root.textContent).toContain("Could not load projects from SPP");
+    expect([api.catalog.mock.calls[0][0], !!$(root, ".cell")]).toEqual(["full", true]); // the week is there already
+    expect(calls(api, "save_projects")).toHaveLength(0);
+    await act(async () => { release(); await flush(); await flush(); });
+    expect(calls(api, "save_projects")[0].catalog.projects.map((p: any) => p.name)).toEqual(FRESH.projects.map((p) => p.name));
   });
 
-  test("a stale project list loads by itself once per panel, not again on every reload", async () => {
+  test("a failed update keeps the panel and the list, and says so in ⚙", async () => {
     const api = fakeApi(week(2), [entry(2)], undefined, { projects: { updated: null, source: "recording", projects: [] } });
-    api.catalog = vi.fn(async () => { throw new Error("loading projects timed out"); });
+    api.catalog = vi.fn(async () => { throw new Error("loading projects stopped answering"); });
+    const root = await mount(api);
+    expect([!!$(root, ".cell.same"), calls(api, "save_projects").length]).toEqual([true, 0]);
+    await openSettings(root);
+    expect($(root, ".sheet").textContent).toContain("loading projects stopped answering");
+  });
+
+  test("a full or daily update runs once per panel; reloads only ask for new projects", async () => {
+    const api = fakeApi(week(2), [entry(2)], undefined, { projects: { updated: null, source: "recording", projects: [] } });
+    api.catalog = vi.fn(async () => { throw new Error("loading projects stopped answering"); });
     await mount(api);
     await act(async () => { api.tabChanged(); await flush(); });
     await act(async () => { api.tabChanged(); await flush(); });
-    expect(api.catalog).toHaveBeenCalledTimes(1);
+    expect(api.catalog.mock.calls.map((c: any[]) => c[0])).toEqual(["full", "new", "new"]);
+  });
+
+  test("a list checked today: each load asks only for new projects; ⚙ → Sync now for everything", async () => {
+    const api = fakeApi(week(2), [entry(2)]);
+    const root = await mount(api);
+    await openSettings(root);
+    await click(btn(root, "Sync now"));
+    expect(api.catalog.mock.calls.map((c: any[]) => c[0])).toEqual(["new", "full"]);
+    expect(Object.keys(api.catalog.mock.calls[0][1])).toEqual(FRESH.projects.map((p) => p.id)); // what is known already
+  });
+
+  test("an update that finds a new project saves the list and plans the week with it", async () => {
+    const api = fakeApi(week(2), [entry(2)]);
+    const more = { ...answerOf(FRESH), projectOptions: [...answerOf(FRESH).projectOptions, ["9:90", "Example Co : New"]], tasks: { "9:90": [["1: Do", "901"]] }, timeTypes: { "901": [["Billable", "9"]] } };
+    api.catalog = vi.fn(async () => ({ answer: more }));
+    await mount(api);
+    await act(async () => { await flush(); await flush(); });
+    expect(calls(api, "save_projects")[0].catalog.projects.map((p: any) => p.name)).toContain("Example Co : New");
+  });
+
+  test("progress from the page moves line 2 and fills the ring", async () => {
+    const api = fakeApi(week(2), [entry(3)]);
+    api.catalog = vi.fn(() => new Promise(() => {})); // still running
+    const root = await mount(api);
+    await act(async () => { api.pushProgress({ done: 1, total: 4 }); });
+    expect($(root, "div.footer p.next").textContent).toBe("Sync waits for the project list update · 1 / 4");
+    expect([syncBtn(root).classList.contains("filling"), syncBtn(root).style.getPropertyValue("--p")]).toEqual([true, "0.25"]);
+  });
+
+  test("a page without the project list (a submitted week) skips the update silently", async () => {
+    const api = fakeApi(week(2, true), [entry(2)]);
+    api.catalog = vi.fn(async () => ({ skipped: true }));
+    const root = await mount(api);
+    await openSettings(root);
+    expect([calls(api, "save_projects").length, $(root, ".sheet .row .error")]).toEqual([0, null]);
   });
 });
 
@@ -430,12 +485,12 @@ describe("data folder", () => {
     const api = fakeApi(week(2), [entry(2)]);
     const root = await mount(api);
     let release!: () => void;
-    api.catalog = vi.fn(() => new Promise((r) => { release = () => r({ ...FRESH, updated: "2026-12-05T09:30:00Z" }); }));
+    api.catalog = vi.fn(() => new Promise((r) => { release = () => r({ answer: answerOf(FRESH) }); }));
     await openSettings(root);
     await click(btn(root, "Sync now"));
     await act(async () => { release(); await flush(); await flush(); });
     expect($(root, ".sheet")).not.toBeNull();
-    expect($(root, ".sheet").textContent).toMatch(/updated 5 Dec/);
+    expect($(root, ".sheet").textContent).not.toContain("updated never");
   });
 
   /** Chrome drops the grant a few seconds after the click (a side panel is not a tab). */

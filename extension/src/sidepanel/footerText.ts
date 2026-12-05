@@ -21,14 +21,21 @@ const hours = (c: CellPlan["spp"]) => (c ? `${fmt(c.hours)} h` : "none");
 const more = (n: number) => (n > 0 ? ` · +${n} more` : "");
 const rows = (n: number) => `${n} empty row${n === 1 ? "" : "s"}`;
 
-/** Order: a notice (SPP's own page message, or "SPP saved, click to finish") → stopped → running
- *  work → what to do next / what Sync will do → the last result. */
+/** Order: a notice (SPP's own page message, or "SPP saved, click to finish") → stopped → the
+ *  project list update → other running work → what to do next / what Sync will do → the last result. */
 export function line2(s: {
   stopped: Stopped; busy: boolean; activity: string | null; look: Look;
   plans: CellPlan[]; removing: number[]; week: SppWeek | null; status: string | null; notice?: string | null;
+  catalog?: { done: number; total: number } | null; // a project list update running
 }): Line2 {
   if (s.notice) return { text: s.notice, kind: "result" };
   if (s.stopped) return { text: STOPPED[s.stopped], kind: "next" };
+  if (s.catalog) {
+    const n = `${s.catalog.done} / ${s.catalog.total}`;
+    return s.look === "ready" || s.look === "blocked"
+      ? { text: `Sync waits for the project list update · ${n}`, kind: "activity" }
+      : { text: `Updating project list · ${n}`, kind: "activity" };
+  }
   if (s.activity) return { text: s.activity, kind: "activity" };
   if (s.look === "ready") {
     const todo = s.plans.filter((p) => p.state === "toSpp");

@@ -94,6 +94,9 @@ button.sync.same::after { border-color: #bfe8cc; }
 /* A load or Sync longer than 0.3 s: the ring spins. */
 button.sync.busy::after { border-color: #f2b8b8; border-top-color: #c81e1e; animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+/* The project list updating: the ring fills with the progress. */
+button.sync.filling::after { border-color: transparent; background: conic-gradient(#2563eb calc(var(--p) * 1turn), #dbe4f3 0) border-box;
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px)); mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px)); }
 /* Line 2: one line, its place reserved, so nothing jumps. */
 .launch .next { height: 15px; line-height: 15px; margin: 3px 0 0; text-align: center; color: #777; font-size: 11px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

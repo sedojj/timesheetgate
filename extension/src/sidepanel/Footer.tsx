@@ -10,6 +10,7 @@ export function Footer(props: {
   label: string;
   enabled: boolean;
   spinning: boolean; // a load or Sync running longer than 0.3 s: the ring spins
+  progress?: number | null; // 0–1 while the project list updates: the ring fills
   locked: boolean;
   line2: Line2;
   heartbeat: { mode: HeartbeatMode; tick: number; periodMs: number };
@@ -23,7 +24,8 @@ export function Footer(props: {
       <button class="gear" title="Settings" onClick={props.onSettings}>⚙</button>
       <div class="launch">
         <button
-          class={`sync ${props.look}${props.spinning ? " busy" : ""}${props.locked ? " locked" : ""}`}
+          class={`sync ${props.look}${props.progress != null ? " filling" : props.spinning ? " busy" : ""}${props.locked ? " locked" : ""}`}
+          style={props.progress != null ? { "--p": String(props.progress) } : undefined}
           data-icon={props.icon}
           disabled={!props.enabled}
           onClick={props.onSync}

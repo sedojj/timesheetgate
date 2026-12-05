@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { baseOf, cellKey, plan, settle, writesOf } from "../core/plan";
 import { rowsToDelete } from "../core/saveBody";
+import { chooseMode, knownOf, mergeCatalog, type Known, type Mode } from "../core/catalogUpdate";
+import type { Answer } from "../catalogLoad";
 import type { Holiday } from "../core/holidays";
 import { snapshotOf } from "../core/snapshot";
 import type { Catalog, CellPlan, LocalEntry, Resolved, SaveResult, SppWeek, Write } from "../core/types";
@@ -18,7 +20,10 @@ import { hintOf, syncButton, type Look } from "./syncButton";
 export type Api = {
   week(): Promise<SppWeek | null>;
   host(msg: object): Promise<any>;
-  catalog(): Promise<Catalog>;
+  /** Updates the project list on the SPP page: SPP's answer, for mergeCatalog. */
+  catalog(mode: Mode, known: Known): Promise<Answer>;
+  /** Progress of a running project list update, pushed by the page. */
+  onCatalogProgress?(cb: (p: { done: number; total: number }) => void): void;
   save(writes: Write[], catalog: Catalog): Promise<SaveResult>;
   reload(): Promise<void>;
   /** Calls back when the SPP tab finishes loading or another tab is activated. */
@@ -48,14 +53,9 @@ type Data = {
   holidays: Holiday[]; // days off this week, from the calendar file
   resolved: Resolved; // this week's resolve records (timelog resolve), used for the plan and then dropped
 };
-const DAY_MS = 24 * 3600 * 1000;
 const POLL_MS = 5000;
 const SEP = "\u001f";
 const fmt = (h: number) => String(Math.round(h * 100) / 100);
-
-function stale(c: any): boolean {
-  return c?.source !== "extension" || !c.updated || Date.now() - Date.parse(c.updated) > DAY_MS;
-}
 
 /** Chrome dropped the folder grant; the next click in the panel gets it back. */
 class LostAccess extends Error {}
@@ -153,7 +153,10 @@ export function App({ api }: { api: Api }) {
   const timesheetRef = useRef<number | null>(null); // the timesheet the panel shows
   const fetchedAtRef = useRef(new Map<string, number>()); // calendar week → when this panel fetched it
   const loadedRef = useRef(false); // a load has run, so the shown week is known
-  const catalogTriedRef = useRef(false); // this panel already loaded the project list by itself
+  const catalogTriedRef = useRef(false); // this panel already ran a full or daily update by itself
+  const catalogRunRef = useRef(false);
+  const [catalogRun, setCatalogRun] = useState<{ mode: Mode; done: number; total: number } | null>(null);
+  const [catalogLast, setCatalogLast] = useState<{ at: string; added: number; removed: number; error?: string } | null>(null);
   const weekStartRef = useRef<string | null>(null); // the open timesheet's Sunday
   holdRef.current = busy;
   accessRef.current = access;
@@ -162,6 +165,36 @@ export function App({ api }: { api: Api }) {
   function fail(e: unknown) {
     if (e instanceof LostAccess) setAccess("prompt");
     else setErrors([String((e as Error).message ?? e)]);
+  }
+
+  /** Updates the project list in the background (never awaited by a load): SPP's answer is merged
+   *  into the saved list; when something changed it is saved and the week planned with it. */
+  async function startCatalog(mode: Mode, current: Catalog | null) {
+    if (catalogRunRef.current) return;
+    catalogRunRef.current = true;
+    if (mode !== "new") catalogTriedRef.current = true; // one automatic full/check per panel
+    setCatalogRun({ mode, done: 0, total: 0 });
+    const t0 = Date.now();
+    try {
+      const r = await api.catalog(mode, current?.source === "extension" ? knownOf(current) : {});
+      if ("skipped" in r) return; // no project list on this page (e.g. a submitted week)
+      const now = new Date().toISOString();
+      const m = mergeCatalog(mode, current?.source === "extension" ? current : null, r.answer, now);
+      if (m.changed || mode !== "new") await host(api, { cmd: "save_projects", catalog: m.catalog });
+      if (mode !== "new" || m.changed) {
+        setCatalogLast({ at: now, added: m.added, removed: m.removed });
+        logStep(`Project list: ${m.added} new, ${m.removed} removed (${m.catalog.projects.length} projects, ${Math.round((Date.now() - t0) / 1000)} s)${r.fallback ? ` — fallback: ${r.fallback}` : ""}.`);
+      }
+      if (m.changed) autoReload(); // the week is planned with the new list
+    } catch (e) {
+      if (e instanceof LostAccess) setAccess("prompt");
+      const error = String((e as Error).message ?? e);
+      setCatalogLast({ at: new Date().toISOString(), added: 0, removed: 0, error });
+      logStep(`Project list update failed: ${error}.`);
+    } finally {
+      catalogRunRef.current = false;
+      setCatalogRun(null);
+    }
   }
 
   async function load(forceCatalog = false) {
@@ -187,20 +220,8 @@ export function App({ api }: { api: Api }) {
       setActivity("Reading entries.csv and the last Sync…");
       const r = await host(api, { cmd: "week", start: week.days[0], timesheet_id: week.timesheetId });
       stampRef.current = r.stamp ?? null;
-      let catalog: Catalog = r.projects;
+      const catalog: Catalog = r.projects;
       const warnings: string[] = [];
-      // A stale list loads by itself once per panel: a failed load is not retried on every
-      // reload, since each attempt keeps the SPP tab busy (⚙ Sync project list still forces one).
-      if (forceCatalog || (stale(catalog) && !catalogTriedRef.current)) {
-        catalogTriedRef.current = true;
-        setActivity("Loading your projects from SPP…");
-        try {
-          catalog = await api.catalog();
-          await host(api, { cmd: "save_projects", catalog });
-        } catch (e) {
-          warnings.push(`Could not load projects from SPP: ${(e as Error).message ?? e}`);
-        }
-      }
       const resolved: Resolved = r.resolved ?? {};
       const plans = plan(week, r.entries, r.base, { resolved, catalog });
       setData({ week, entries: r.entries, plans, catalog, aliases: r.aliases ?? {}, holidays: r.holidays ?? [], resolved });
@@ -212,6 +233,9 @@ export function App({ api }: { api: Api }) {
         snapshot: snapshotOf(week, now), base: settle(plans, r.base, week.days[0], now), seen: resolved,
       });
       if (saved.stamp) stampRef.current = saved.stamp;
+      // The project list: never waited for (the week shows from the saved one).
+      const mode = chooseMode(catalog?.projects ? catalog : null, { triedThisPanel: catalogTriedRef.current, now: Date.now(), forced: forceCatalog });
+      void startCatalog(mode, catalog?.projects ? catalog : null);
       logStep(`SPP lines (timesheet ${week.timesheetId}): ${[...week.lines].sort((a, b) => a.row - b.row)
         .map((l) => `r${l.row} ${l.task} [${l.taskId}] ${Object.values(l.cells).map((c) => fmt(c.hours)).join("+") || "-"}`)
         .join("; ") || "none"}.`);
@@ -287,6 +311,7 @@ export function App({ api }: { api: Api }) {
     })().catch((e) => setErrors([String(e?.message ?? e)]));
     api.onTabChange?.(autoReload);
     api.onUnsaved?.(setUnsaved);
+    api.onCatalogProgress?.((p) => setCatalogRun((r) => r && { ...r, ...p }));
     const timer = setInterval(async () => {
       setTick((t) => t + 1);
       if (loadedRef.current && accessRef.current === "granted") fetchIfStale(); // left open: once an hour
@@ -394,7 +419,9 @@ export function App({ api }: { api: Api }) {
 
   /** Writes the cells going to SPP. Conflicts and invalid cells block it (see syncButton). */
   async function sync() {
-    if (!data || loadingRef.current) return; // a running load replaces data and spp/ when it ends
+    // A running load replaces data and spp/ when it ends; a project list update needs the SPP tab
+    // (Sync reloads it) and gives new lines their ids.
+    if (!data || loadingRef.current || catalogRunRef.current) return;
     setBusy(true);
     setErrors([]);
     let waiting = false; // SPP is saved; the base waits for the click that restores access
@@ -488,12 +515,14 @@ export function App({ api }: { api: Api }) {
         icon={iconOf(f.look, { locked: !!f.locked, busy, setup: !!f.setup })}
         label={f.label}
         enabled={f.enabled}
-        spinning={slow && !waiting}
+        spinning={(slow || (!!catalogRun && !catalogRun.total)) && !waiting}
+        progress={catalogRun?.total ? catalogRun.done / catalogRun.total : null}
         locked={!!f.locked}
         line2={line2({
           stopped: f.stopped, busy, activity: slow ? activity : null, look: f.look,
           plans: f.plans ?? [], removing: f.removing ?? [], week: f.week ?? null, status: f.result ? status : null,
           notice: waiting ? status : f.notice ?? null,
+          catalog: catalogRun ? { done: catalogRun.done, total: catalogRun.total } : null,
         })}
         heartbeat={{ mode: heartbeatMode({ stopped: f.stopped, busy }), tick, periodMs: POLL_MS }}
         onSync={() => sync()}
@@ -525,7 +554,7 @@ export function App({ api }: { api: Api }) {
   // A load keeps the button's look (no jumping); it is only disabled, and the ring spins.
   const removing = new Set(rowsToDelete(week, writesOf(plans))); // rows Sync deletes (shown greyed)
   const shown = syncButton(plans, { locked: week.locked, unsaved, busy, loading: false, removals: removing.size });
-  const button = loading && !busy ? { ...shown, enabled: false } : shown;
+  const button = (loading || catalogRun) && !busy ? { ...shown, enabled: false } : shown;
   const sel = plans.find((p) => p.key === selected);
   /** Clicking the open cell again closes its popup. */
   const selectCell = (key: string) => setSelected((k) => (k === key ? null : key));
