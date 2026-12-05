@@ -1,5 +1,6 @@
 // Real Api for the side panel: the active tab's content script and the data folder.
 import { render } from "preact";
+import { mergeCatalog } from "../core/catalogUpdate";
 import { handle } from "../core/store";
 import { App, type Api } from "./App";
 import { currentDir, folder, NeedsClick, regrantOnInput } from "./folder";
@@ -56,7 +57,12 @@ const api: Api = {
     },
   },
   openTab: () => void chrome.tabs.create({ url: chrome.runtime.getURL("sidepanel/sidepanel.html") }),
-  catalog: async () => (await ask({ type: "catalog" })).catalog,
+  async catalog() {
+    // Until the panel updates the list in the background (piece 2, Task 5): a full update, merged here.
+    const r = await ask({ type: "catalog", mode: "full", known: {} });
+    if (r.skipped) throw new Error("project list not found on the page");
+    return mergeCatalog("full", null, r.answer, new Date().toISOString()).catalog;
+  },
   save: (writes, catalog) => ask({ type: "save", writes, catalog }),
   async reload() {
     // A normal page load of the timesheet, never a reload of a form answer (that re-sends it).

@@ -1,6 +1,7 @@
-// Isolated-world content script on SPP timesheet pages: reads the week, loads the
-// project catalog through page.ts, and saves with the page's own Save request.
-import { buildCatalog } from "./core/catalog";
+// Isolated-world content script on SPP timesheet pages: reads the week, updates the project list
+// (catalogLoad.ts; page.ts as the fallback), and saves with the page's own Save request.
+import { type Answer, loadAnswer, type Progress } from "./catalogLoad";
+import type { Known, Mode, PageAnswer } from "./core/catalogUpdate";
 import { parseModel } from "./core/parseModel";
 import { describeSave } from "./core/describeSave";
 import { saveBody } from "./core/saveBody";
@@ -70,20 +71,53 @@ export function parseResponse(html: string, locked: boolean): SaveResult {
   return { errors: week.errors, message: week.message, week };
 }
 
-function loadCatalog(): Promise<Catalog> {
+const IDLE_MS = 30_000; // the fallback gives up after this long without progress
+
+const sendProgress = (p: Progress) => chrome.runtime.sendMessage({ type: "timelog:catalog-progress", ...p }).catch(() => {});
+
+/** SPP's own functions through page.ts (MAIN world); progress events keep it alive. */
+function pageLookup(projects: string[], knownTasks: Record<string, string[]>): Promise<PageAnswer> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("loading projects timed out")), 60_000);
-    document.addEventListener(
-      "timelog:catalog-response",
-      (e) => {
-        clearTimeout(timer);
-        const { projectOptions, tasks, timeTypes, error } = JSON.parse((e as CustomEvent).detail);
-        if (error) reject(new Error(error));
-        else resolve(buildCatalog(projectOptions, tasks, timeTypes, new Date().toISOString()));
-      },
-      { once: true },
-    );
-    document.dispatchEvent(new CustomEvent("timelog:catalog-request"));
+    let timer = setTimeout(() => stop(new Error("loading projects stopped answering")), IDLE_MS);
+    const onProgress = (e: Event) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => stop(new Error("loading projects stopped answering")), IDLE_MS);
+      sendProgress(JSON.parse((e as CustomEvent).detail));
+    };
+    const onResponse = (e: Event) => {
+      const r = JSON.parse((e as CustomEvent).detail);
+      stop(r.error ? new Error(r.error) : null, r);
+    };
+    function stop(err: Error | null, r?: PageAnswer) {
+      clearTimeout(timer);
+      document.removeEventListener("timelog:catalog-progress", onProgress);
+      document.removeEventListener("timelog:catalog-response", onResponse);
+      if (err) reject(err);
+      else resolve(r!);
+    }
+    document.addEventListener("timelog:catalog-progress", onProgress);
+    document.addEventListener("timelog:catalog-response", onResponse);
+    document.dispatchEvent(new CustomEvent("timelog:catalog-request", { detail: JSON.stringify({ projects, knownTasks }) }));
+  });
+}
+
+/** The project search URLs in the page model; one carries the user id the task filter needs. */
+function searchUrls(doc: Document): string[] {
+  const el = doc.getElementById(MODEL_ID);
+  if (!el) return [];
+  const model = JSON.parse(el.textContent ?? "{}");
+  return [...(model.rows ?? []), ...(model.empty_rows ?? [])]
+    .flatMap((r: any) => r.fields ?? []).map((f: any) => f.search_url).filter((u: unknown): u is string => typeof u === "string");
+}
+
+function loadCatalog(mode: Mode, known: Known): Promise<Answer> {
+  const select = document.querySelector<HTMLSelectElement>('select[name^="_c1_r"]');
+  const options: [string, string][] = select
+    ? [...select.options].filter((o) => o.value && o.value !== ":").map((o) => [o.value, o.text.trim()])
+    : [];
+  return loadAnswer(mode, known, {
+    options, href: location.href, searchUrls: searchUrls(document), fetchFn: fetch.bind(window),
+    onProgress: sendProgress, pageLookup,
   });
 }
 
@@ -124,7 +158,7 @@ function pushUnsaved() {
   }, 100);
 }
 
-type Msg = { type: "week" } | { type: "unsaved" } | { type: "catalog" } | { type: "save"; writes: Write[]; catalog: Catalog }
+type Msg = { type: "week" } | { type: "unsaved" } | { type: "catalog"; mode: Mode; known: Known } | { type: "save"; writes: Write[]; catalog: Catalog }
   | { type: "whyUnsaved" } | { type: "reload" };
 
 if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) {
@@ -134,7 +168,7 @@ if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) {
       if (msg.type === "unsaved") return { unsaved: hasUnsaved() };
       if (msg.type === "whyUnsaved")
         return { fields: document.getElementById(MODEL_ID) ? unsavedChanges(formFields(document), readWeek(document)).slice(0, 10) : [] };
-      if (msg.type === "catalog") return { catalog: await loadCatalog() };
+      if (msg.type === "catalog") return await loadCatalog(msg.mode ?? "full", msg.known ?? {});
       if (msg.type === "save") return await save(msg.writes, msg.catalog);
       if (msg.type === "reload") {
         const id = (form(document).elements.namedItem("timesheet_id") as HTMLInputElement | null)?.value ?? "";

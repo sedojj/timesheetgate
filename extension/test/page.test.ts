@@ -47,3 +47,18 @@ test("finishes even when timers are throttled, as in a hidden SPP tab", async ()
     globalThis.setTimeout = realTimeout;
   }
 });
+
+test("looks up only the projects asked for, and time types only for tasks not known yet; progress per project", async () => {
+  g.project_tasks.mockClear();
+  g.pt_to_timetype.mockClear();
+  const progress: any[] = [];
+  const onProgress = (e: Event) => progress.push(JSON.parse((e as CustomEvent).detail));
+  document.addEventListener("timelog:catalog-progress", onProgress);
+  const done = response();
+  document.dispatchEvent(new CustomEvent("timelog:catalog-request", { detail: JSON.stringify({ projects: ["2:20"], knownTasks: { "2:20": ["20a"] } }) }));
+  const r = await done;
+  document.removeEventListener("timelog:catalog-progress", onProgress);
+  expect([g.project_tasks.mock.calls.map((c: any[]) => c[0]), g.pt_to_timetype.mock.calls.map((c: any[]) => c[0])]).toEqual([["20"], ["20b"]]);
+  expect([Object.keys(r.tasks), Object.keys(r.timeTypes)]).toEqual([["2:20"], ["20b"]]);
+  expect(progress).toEqual([{ done: 0, total: 1 }, { done: 1, total: 1 }]);
+});

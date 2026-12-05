@@ -24,30 +24,40 @@ function yieldToPage(): Promise<void> {
 }
 let running = false; // a request while a load runs gets that load's response
 
-document.addEventListener("timelog:catalog-request", async () => {
+// The request may name the projects to look up and the tasks whose time types are known already
+// (the panel's cheap and daily updates); without it, everything. A progress event after each project.
+const progress = (done: number, total: number) =>
+  document.dispatchEvent(new CustomEvent("timelog:catalog-progress", { detail: JSON.stringify({ done, total }) }));
+
+document.addEventListener("timelog:catalog-request", async (e) => {
   if (running) return;
   running = true;
   let detail: string;
   try {
+    const ask: { projects?: string[]; knownTasks?: Record<string, string[]> } = (e as CustomEvent).detail ? JSON.parse((e as CustomEvent).detail) : {};
     const select = document.querySelector<HTMLSelectElement>('select[name^="_c1_r"]');
     if (!select) throw new Error("project list not found on the page");
     const projectOptions: Pair[] = [...select.options]
       .filter((o) => o.value && o.value !== ":")
       .map((o) => [o.value, o.text.trim()]);
+    const wanted = ask.projects ?? projectOptions.map(([id]) => id);
     const tasks: Record<string, Pair[]> = {};
     const timeTypes: Record<string, Pair[]> = {};
-    for (const [id] of projectOptions) {
+    progress(0, wanted.length);
+    for (const [i, id] of wanted.entries()) {
       tasks[id] = items(project_tasks(id.slice(id.indexOf(":") + 1)));
       await yieldToPage();
+      const known = new Set(ask.knownTasks?.[id] ?? []);
       for (const [, taskId] of tasks[id]) {
-        if (timeTypes[taskId]) continue;
+        if (timeTypes[taskId] || known.has(taskId)) continue;
         timeTypes[taskId] = items(pt_to_timetype(taskId));
         await yieldToPage();
       }
+      progress(i + 1, wanted.length);
     }
     detail = JSON.stringify({ projectOptions, tasks, timeTypes });
-  } catch (e) {
-    detail = JSON.stringify({ error: String((e as Error)?.message ?? e) });
+  } catch (err) {
+    detail = JSON.stringify({ error: String((err as Error)?.message ?? err) });
   } finally {
     running = false;
   }
