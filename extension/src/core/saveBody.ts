@@ -74,9 +74,15 @@ export function saveBody(formFields: Pair[], week: SppWeek, writes: Write[], cat
     })
     .map((l) => l.row)
     .sort((a, b) => a - b);
-  // Then the page's draft row(s), then the rows after the last one, as SPP's page does when you
-  // type (it adds a draft row and raises _total_rows; see below).
-  const free = [...week.emptyRows];
+  // Then empty lines nothing writes to and blank rows SPP kept (no task), then the page's draft
+  // row(s), then the rows after the last one, as SPP's page does when you type (it adds a draft row
+  // and raises _total_rows; see below). Whatever of the first two is left gets deleted.
+  const targeted = new Set(writes.map((w) => lineRow.get(keyOf(w))).filter((r): r is number => r !== undefined));
+  const spare = [
+    ...week.lines.filter((l) => !Object.keys(l.cells).length && !targeted.has(l.row)).map((l) => l.row),
+    ...Object.keys(week.taskless ?? {}).map(Number),
+  ].sort((a, b) => a - b);
+  const free = [...spare, ...week.emptyRows.filter((r) => !spare.includes(r))];
   let next = Math.max(0, ...week.lines.map((l) => l.row), ...week.emptyRows) + 1;
   // Emptying writes first, so a new line's hours in a reused row are not cleared after them.
   const ordered = [...writes.filter((w) => !w.value), ...writes.filter((w) => w.value)];
@@ -99,13 +105,14 @@ export function saveBody(formFields: Pair[], week: SppWeek, writes: Write[], cat
     cells.set(`${row},${col}`, w.value);
     written.add(row);
   }
-  // Empty lines nothing writes to (left by earlier saves, or empty copies) go back to "Select…":
-  // no project, no task, as a row looks before you pick one in SPP's page. Lines this save
-  // empties are kept: SPP keeps those as empty lines, and that is what the user did.
-  for (const l of week.lines) {
-    if (Object.keys(l.cells).length || written.has(l.row)) continue;
-    set(`_c1_r${l.row}`, ":");
-    set(`_c2_r${l.row}`, "0");
+  // Spare rows no new line took are deleted as SPP's "Delete row" does (recorded 2026-12-05):
+  // _deleted_row_N = N - 1, without the row's project / task / time type, and _total_rows one lower
+  // each. New lines take spare rows first, so a save never both deletes and adds rows past the
+  // page's count. Lines this save empties are kept: SPP keeps those, and that is what the user did.
+  const deleted = spare.filter((r) => !written.has(r));
+  for (const r of deleted) {
+    for (let i = body.length - 1; i >= 0; i--) if (new RegExp(`^_c[123]_r${r}$`).test(body[i][0])) body.splice(i, 1);
+    body.push([`_deleted_row_${r}`, String(r - 1)]);
   }
 
   for (const [pos, c] of cells) {
@@ -121,6 +128,7 @@ export function saveBody(formFields: Pair[], week: SppWeek, writes: Write[], cat
   const lastRow = Math.max(0, ...[...lineRow.values()]);
   const total = Number(body.find(([k]) => k === "_total_rows")?.[1] ?? 0);
   if (lastRow > total) set("_total_rows", String(lastRow));
+  else if (deleted.length) set("_total_rows", String(total - deleted.length));
   set("_form_has_changed", "1");
   body.push(["_save_grid", "Save"]);
   return body;

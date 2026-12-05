@@ -23,11 +23,13 @@ export function describeSave(body: Pair[], before: SppWeek, after: SppWeek | nul
   // Rows that had a line and get another task: a new line in a row this save empties.
   const reused = new Map(before.lines.filter((l) => value(`_c2_r${l.row}`) !== undefined && value(`_c2_r${l.row}`) !== l.taskId)
     .map((l) => [l.row, l.taskId]));
-  const removed = new Map([...reused].filter(([row]) => value(`_c2_r${row}`) === "0"));
+  // Rows the save deletes (SPP's "Delete row"): their project / task fields are left out.
+  const removed = new Map(before.lines.filter((l) => value(`_deleted_row_${l.row}`) !== undefined).map((l) => [l.row, `task ${l.taskId}`]));
+  for (const r of Object.keys(before.taskless ?? {}).map(Number)) if (value(`_deleted_row_${r}`) !== undefined) removed.set(r, "a blank row");
   for (const row of removed.keys()) reused.delete(row);
   for (const row of [...rows, ...reused.keys(), ...removed.keys()].sort((a, b) => a - b)) {
     if (removed.has(row)) {
-      out.push(`Row ${row} (empty line removed, was task ${removed.get(row)}).`);
+      out.push(`Row ${row} (deleted, was ${removed.get(row)}).`);
       continue;
     }
     const days = Object.values(before.dayCols)

@@ -246,17 +246,19 @@ check while the panel is hidden.
   and the panel's reload of that form answer made Chrome re-send it, overwriting a save; removed.
   After a save the panel opens the timesheet with a normal page load (`timesheetUrl`), never a
   tab reload.
-- **A row a save empties, while the same save adds a line** (found 2026-12-05, three experiments in
-  the test week): emptying alone keeps the row, empty, with its own task; emptying plus a new line
-  turns the emptied row into an *empty copy of the new line* (the emptied line is gone). Those
-  copies then stay as empty lines. So Sync writes a new line into the row the same save empties
-  (as changing a row's task in SPP's page does); the Sync log names it "reused". Empty rows made
-  before the fix are cleaned up as below.
-- **Empty lines go back to "Select…"** (experiments 4 and 5, 2026-12-05): a Sync sets every empty
-  line it does not write to (left by earlier saves, or empty copies) to no project, no task. SPP
-  keeps such rows as blank rows, also after later saves, and does not drop them; the panel treats
-  them as free rows, so new lines go into them first. A line the save itself empties is kept: SPP
-  keeps that as an empty line, and it is what the user did.
+- **SPP moves lines up into gaps** (six experiments in the test week, 2026-12-05): when a save leaves
+  a row without hours while a line with hours sits below it, SPP moves that line up into the gap
+  and leaves an *empty copy* of it where it was. (Emptying the last line with hours leaves no gap;
+  a new line in the draft row below an emptied row moves up the same way.) Those copies then stay
+  as empty lines.
+- **Deleting rows** (recorded from SPP's "Delete row", 2026-12-05): the save sends
+  `_deleted_row_N = N - 1`, leaves out the row's `_c1/_c2/_c3`, and lowers `_total_rows` by one per
+  deleted row; several rows go in one save. A row set to no project / no task ("Select…") instead
+  stays as a blank row, also after later saves.
+- **So Sync:** puts a new line into a row the same save empties ("reused" in the Sync log), else
+  into an empty line or blank row, else the draft row; and deletes the empty lines and blank rows
+  no new line took. A save that deletes never adds rows past the page's count (new lines take the
+  spare rows first).
 - **Leftovers SPP keeps:** a saved row with a project but no task (SPP shows "Select...", task
   id 0) is not a line; the panel treats it as a free row (its saved project is kept for the
   unsaved check). Identical lines count as duplicates (and block Sync) only when more than one

@@ -116,18 +116,45 @@ describe("saveBody", () => {
     expect([get(body, `_c2_r${imRow().row}`), get(body, "_c2_r5")]).toEqual([["259870"], ["259868"]]);
   });
 
-  // Empty lines (no hours, nothing written to them) go back to "Select…": no project, no task.
+  // Empty lines (no hours, nothing written to them) and blank rows SPP kept are deleted the way
+  // SPP's "Delete row" does it (recorded 2026-12-05): _deleted_row_N = N - 1, the row's project,
+  // task and time type left out, _total_rows one lower per row.
   const withEmptyLine = () => {
     const w = week();
     const pto = w.lines.find((l) => l.task === PTO.task)!;
     return { w: { ...w, lines: [...w.lines, { ...pto, row: 5, cells: {} }], emptyRows: [6] }, pto };
   };
   const anyWrite: Write = { ...PTO, date: "2026-10-15", value: { hours: 3, description: "d", note: "n" } };
+  const total = (n: number) => fields().map(([k, v]): [string, string] => [k, k === "_total_rows" ? String(n) : v]);
 
-  test("an empty line nothing writes to is set back to Select… (no project, no task)", () => {
+  test("an empty line nothing writes to is deleted like SPP's Delete row", () => {
     const { w, pto } = withEmptyLine();
-    const body = saveBody(fields(), w, [anyWrite], CATALOG); // the write goes to the PTO line with hours
-    expect([get(body, `_c8_r${pto.row}`), get(body, "_c1_r5"), get(body, "_c2_r5")]).toEqual([["3"], [":"], ["0"]]);
+    const body = saveBody(total(6), w, [anyWrite], CATALOG); // the write goes to the PTO line with hours
+    expect(get(body, `_c8_r${pto.row}`)).toEqual(["3"]);
+    expect(get(body, "_deleted_row_5")).toEqual(["4"]);
+    expect([get(body, "_c1_r5"), get(body, "_c2_r5"), get(body, "_c3_r5")]).toEqual([[], [], []]);
+    expect(get(body, "_total_rows")).toEqual(["5"]);
+  });
+
+  test("a blank row SPP kept (no task) is deleted too; the draft row is not", () => {
+    const w = { ...week(), emptyRows: [5, 6], taskless: { 5: ":" } };
+    const body = saveBody(total(6), w, [anyWrite], CATALOG);
+    expect([get(body, "_deleted_row_5"), get(body, "_deleted_row_6")]).toEqual([["4"], []]);
+    expect(get(body, "_total_rows")).toEqual(["5"]);
+  });
+
+  test("a new line goes into an empty line before the draft row; nothing is deleted then", () => {
+    const { w } = withEmptyLine();
+    const acme = { project: "Acme Corp : Acme Impl", task: "15: Testing Support [Validate]", timeType: "Billable" };
+    const body = saveBody(total(6), w, [{ ...acme, date: "2026-10-15", value: { hours: 1, description: "d", note: "n" } }], CATALOG);
+    expect([get(body, "_c2_r5"), get(body, "_c2_r6"), get(body, "_deleted_row_5")]).toEqual([["259870"], [], []]); // draft row 6 untouched
+  });
+
+  test("several empty lines are deleted in one save, _total_rows lowered by that many", () => {
+    const { w, pto } = withEmptyLine();
+    const two = { ...w, lines: [...w.lines, { ...pto, row: 6, cells: {} }], emptyRows: [7] };
+    const body = saveBody(total(7), two, [anyWrite], CATALOG);
+    expect([get(body, "_deleted_row_5"), get(body, "_deleted_row_6"), get(body, "_total_rows")]).toEqual([["4"], ["5"], ["5"]]);
   });
 
   test("an empty line that gets hours keeps its task", () => {
