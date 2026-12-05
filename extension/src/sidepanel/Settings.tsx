@@ -15,11 +15,18 @@ export function SettingsSheet(props: {
     disabled: boolean;
     onSync(): void;
   };
-  calendar: { url: string; onUrl(v: string): void; onSave(): void; saved: boolean; info: string | null; onRefresh(): void; fetching: boolean } | null;
+  calendar: { url: string; onUrl(v: string): void; onSave(): void; saved: boolean; info: string | null; onRefresh(): void; fetching: boolean;
+    expectMs: number /* how long the last fetch took: the estimated bar fills over it */ } | null;
   log: string[];
 }) {
   const sheet = useRef<HTMLDivElement>(null);
-  useEffect(() => sheet.current?.focus(), []); // Esc works at once
+  useEffect(() => sheet.current?.focus(), []);
+  // Esc closes it wherever the focus is (a button that turned disabled drops it).
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") props.onClose(); }; // (opening ⚙ closed any cell popup)
+    document.addEventListener("keydown", key, true);
+    return () => document.removeEventListener("keydown", key, true);
+  }, [props.onClose]);
   const { folder, projects, calendar, log } = props;
   return (
     <div class="overlay" onClick={(e) => { if (e.target === e.currentTarget) props.onClose(); }}>
@@ -27,11 +34,6 @@ export function SettingsSheet(props: {
         class="sheet settings"
         ref={sheet}
         tabIndex={-1}
-        onKeyDown={(e) => {
-          if (e.key !== "Escape") return;
-          e.stopPropagation(); // Esc closes the sheet only, not a cell popup under it
-          props.onClose();
-        }}
       >
         <div class="sheet-head">
           <b>Settings</b>
@@ -81,6 +83,10 @@ export function SettingsSheet(props: {
                 <span class="name">Last fetch</span>
                 <span class="value">{calendar.info ?? "not fetched yet"}</span>
                 <button disabled={calendar.fetching} onClick={calendar.onRefresh}>Refresh</button>
+                {calendar.fetching && (
+                  // Google answers the whole week at once: no steps to count, so an estimate
+                  <div class="bar-progress cal-progress"><span style={{ animationDuration: `${calendar.expectMs}ms` }} /></div>
+                )}
               </div>
             )}
           </>

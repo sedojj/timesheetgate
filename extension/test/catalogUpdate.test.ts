@@ -80,3 +80,8 @@ test("an answer with no tasks for any project, where the list had tasks, is refu
   expect(() => mergeCatalog("check", old(), empty, "2026-12-05T12:00:00Z")).toThrow("SPP answered no tasks for any project; the list is kept");
   expect(mergeCatalog("full", null, empty, "2026-12-05T12:00:00Z").catalog.projects).toHaveLength(2); // nothing to lose
 });
+
+test("the same list in another order is no change", () => {
+  const shuffled = { ...page(), projectOptions: [...page().projectOptions].reverse() };
+  expect(mergeCatalog("check", old(), shuffled, "2026-12-05T12:00:00Z").changed).toBe(false);
+});

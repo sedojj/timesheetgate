@@ -95,10 +95,21 @@ describe("line2: names and notices", () => {
 describe("line2: the project list update", () => {
   test("Sync waits for it on a week with something to sync; else it just updates", () => {
     expect(line2({ ...base, look: "ready", catalog: { done: 5, total: 15 } }).text).toBe("Sync waits for the project list update · 5 / 15");
-    expect(line2({ ...base, look: "blocked", catalog: { done: 0, total: 0 } }).text).toBe("Sync waits for the project list update · 0 / 0");
     expect(line2({ ...base, look: "same", catalog: { done: 2, total: 3 } })).toEqual({ text: "Updating project list · 2 / 3", kind: "activity" });
   });
   test("a stopped state still wins", () => {
     expect(line2({ ...base, stopped: "unsaved", catalog: { done: 1, total: 2 } }).text).toBe("Nothing syncs until SPP's page has no unsaved edits.");
+  });
+});
+
+describe("line2: small cases", () => {
+  test("a blocked week keeps showing its problem while the list updates", () => {
+    const bad = [p("sppChanged", "16: Sales Support", "2026-10-13", { spp: c(1), local: null })];
+    expect(line2({ ...base, look: "blocked", plans: bad, catalog: { done: 1, total: 4 } }).kind).toBe("problem");
+  });
+  test("removing rows without names (blank rows) counts them", () => {
+    const w = week([line(4, "16: Sales Support")]);
+    expect(line2({ ...base, look: "ready", week: w, removing: [4, 6] }).text).toBe("Removes 2 empty rows");
+    expect(line2({ ...base, look: "ready", week: w, removing: [4] }).text).toBe("Removes the empty Sales Support row");
   });
 });

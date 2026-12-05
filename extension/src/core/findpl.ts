@@ -44,7 +44,8 @@ export function parseTimeTypes(text: string): [string, string][] | null {
   const out: [string, string][] = [];
   const line = /o\[\+\+i\]=\['((?:[^'\\]|\\.)*)','((?:[^'\\]|\\.)*)'\];/g;
   for (const m of text.matchAll(line)) out.push([m[1].replace(/\\(.)/g, "$1"), m[2].replace(/\\(.)/g, "$1")]);
-  return out.length ? out : null;
+  // Strict: nothing but those lines (a line in another form must not be dropped silently).
+  return out.length && !text.replace(line, "").trim() ? out : null;
 }
 
 /** The session's uid (in the timesheet page's own address) and the user id the task filter needs

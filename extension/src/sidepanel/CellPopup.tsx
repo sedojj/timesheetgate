@@ -46,13 +46,15 @@ export function CellPopup(props: { plan: CellPlan; hint: string | null; onClose(
   useLayoutEffect(() => {
     const td = document.querySelector("td.cell.selected") as HTMLElement | null;
     if (!td || !box.current) return;
-    const width = Math.min(300, window.innerWidth - 2 * EDGE);
-    setPos(popupPosition(td.getBoundingClientRect(), { width: window.innerWidth, height: window.innerHeight },
+    // The panel's inner size, without its scrollbar
+    const view = { width: document.documentElement.clientWidth || window.innerWidth, height: document.documentElement.clientHeight || window.innerHeight };
+    const width = Math.min(300, view.width - 2 * EDGE);
+    setPos(popupPosition(td.getBoundingClientRect(), view,
       { width, height: box.current.offsetHeight || 90 }));
   }, [plan.key]);
   useEffect(() => {
     // Line 2's problem opens another cell: not a click elsewhere.
-    const click = (e: Event) => { if (!(e.target as HTMLElement).closest?.("td.cell, .popup, .next.problem")) props.onClose(); };
+    const click = (e: Event) => { if (!(e.target as HTMLElement).closest?.("td.cell:not(.empty), .popup, .next.problem")) props.onClose(); };
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") props.onClose(); };
     // Scrolling closes it, except the scroll that brings its cell into view as it opens.
     const opened = Date.now();

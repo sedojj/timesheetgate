@@ -244,7 +244,7 @@ describe("sync", () => {
   });
 
   test("progress from the page moves line 2 and fills the ring", async () => {
-    const api = fakeApi(week(2), [entry(3)]);
+    const api = fakeApi(week(2), [entry(3)], undefined, lastSyncAt(2));
     api.catalog = vi.fn(() => new Promise(() => {})); // still running
     const root = await mount(api);
     await act(async () => { api.pushProgress({ done: 1, total: 4 }); });
@@ -284,6 +284,55 @@ describe("sync", () => {
     await click(btn(root, "Sync now"));
     const row = [...root.querySelectorAll(".sheet .row")].find((r) => r.textContent!.startsWith("Project list"))!;
     expect(row.querySelector(".value")!.textContent).not.toContain("3 Dec");
+  });
+
+  test("a click on an empty cell closes the popup", async () => {
+    const root = await mount(fakeApi(week(2), [entry(2)]));
+    await click($(root, "td.cell.same"));
+    await click($(root, "td.cell.empty"));
+    expect($(root, ".popup")).toBeNull();
+  });
+
+  test("Esc closes Settings also when the focus left the sheet", async () => {
+    const root = await mount(fakeApi(week(2), [entry(2)]));
+    await openSettings(root);
+    (document.activeElement as HTMLElement)?.blur();
+    await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
+    expect($(root, ".sheet")).toBeNull();
+  });
+
+  test("a failed first load says so on the button, not Loading…", async () => {
+    const api = fakeApi(week(2), [entry(2)]);
+    api.host = vi.fn(async (m: any) => (m.cmd === "week" ? { ok: false, error: "entries.csv: bad row 3" } : { ok: true }));
+    const root = await mount(api);
+    expect(syncBtn(root).textContent).toBe("Could not load the timesheet");
+  });
+
+  test("a skipped update (no project list on the page) does not use up the daily check; Sync now says why", async () => {
+    const api = fakeApi(week(2, true), [entry(2)], undefined, { projects: { ...FRESH, checked: undefined } });
+    api.catalog = vi.fn(async () => ({ skipped: true }));
+    const root = await mount(api);
+    await act(async () => { api.tabChanged(); await flush(); });
+    expect(api.catalog.mock.calls.map((c: any[]) => c[0])).toEqual(["check", "check"]);
+    await openSettings(root);
+    await click(btn(root, "Sync now"));
+    expect($(root, ".sheet .row .value.error").textContent).toBe("Could not update: this page has no project list — open a week you can edit");
+  });
+
+  test("the calendar fetch shows an estimated bar in Settings, as long as the last fetch took", async () => {
+    localStorage.setItem("timelog.calendarMs", "5000");
+    let done!: () => void;
+    const api = fakeApi(week(2), [entry(2)]);
+    api.calendar = { url: vi.fn(async () => "https://script.google.com/macros/s/X/exec"), setUrl: vi.fn(),
+      fetch: vi.fn(() => new Promise((r) => { done = () => r({ events: [] }); })) };
+    const root = await mount(api);
+    await openSettings(root);
+    const bar = $(root, ".sheet .cal-progress span");
+    expect(bar.style.animationDuration).toBe("5000ms");
+    await act(async () => { done(); await flush(); });
+    expect($(root, ".sheet .cal-progress")).toBeNull();
+    expect(Number(localStorage.getItem("timelog.calendarMs"))).toBeLessThan(5000); // this fetch's own time
+    localStorage.clear();
   });
 
   test("a page without the project list (a submitted week) skips the update silently", async () => {

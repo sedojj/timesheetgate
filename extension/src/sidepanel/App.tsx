@@ -172,7 +172,7 @@ export function App({ api }: { api: Api }) {
 
   /** Updates the project list in the background (never awaited by a load): SPP's answer is merged
    *  into the saved list; when something changed it is saved and the week planned with it. */
-  async function startCatalog(mode: Mode | null, current: Catalog | null) {
+  async function startCatalog(mode: Mode | null, current: Catalog | null, forced = false) {
     if (!mode || catalogRunRef.current) return;
     catalogRunRef.current = true;
     catalogModeRef.current = mode;
@@ -188,7 +188,12 @@ export function App({ api }: { api: Api }) {
         watch = setInterval(() => { if (Date.now() - lastProgressRef.current > CATALOG_IDLE_MS) reject(new Error("loading projects stopped answering")); }, 5000);
       });
       const r = await Promise.race([api.catalog(mode, current?.source === "extension" ? knownOf(current) : {}), stuck]);
-      if ("skipped" in r) return; // no project list on this page (e.g. a submitted week)
+      if ("skipped" in r) {
+        // No project list on this page (e.g. a submitted week): the daily check waits for another week.
+        if (mode === "check") catalogTriedRef.current = false;
+        if (forced) setCatalogLast({ at: new Date().toISOString(), added: 0, removed: 0, error: "this page has no project list — open a week you can edit" });
+        return;
+      }
       const now = new Date().toISOString();
       const m = mergeCatalog(mode, current?.source === "extension" ? current : null, r.answer, now);
       if (m.changed || mode !== "new") await host(api, { cmd: "save_projects", catalog: m.catalog });
@@ -251,7 +256,7 @@ export function App({ api }: { api: Api }) {
       if (saved.stamp) stampRef.current = saved.stamp;
       // The project list: never waited for (the week shows from the saved one).
       const mode = chooseMode(catalog?.projects ? catalog : null, { triedThisPanel: catalogTriedRef.current, now: Date.now(), forced: forceCatalog });
-      void startCatalog(mode, catalog?.projects ? catalog : null);
+      void startCatalog(mode, catalog?.projects ? catalog : null, forceCatalog);
       logStep(`SPP lines (timesheet ${week.timesheetId}): ${[...week.lines].sort((a, b) => a.row - b.row)
         .map((l) => `r${l.row} ${l.task} [${l.taskId}] ${Object.values(l.cells).map((c) => fmt(c.hours)).join("+") || "-"}`)
         .join("; ") || "none"}.`);
@@ -288,8 +293,10 @@ export function App({ api }: { api: Api }) {
     const end = new Date(start);
     end.setDate(end.getDate() + 7);
     setCalInfo("Fetching the calendar…");
+    const t0 = Date.now();
     try {
       const calendar = await api.calendar.fetch(url, start, end);
+      localStorage.setItem("timelog.calendarMs", String(Date.now() - t0)); // the next estimate
       await host(api, { cmd: "save_calendar", week_start: weekStart, calendar });
       if (weekStartRef.current === weekStart) autoReload(); // the grid shows this week's holidays
       const at = new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -393,6 +400,7 @@ export function App({ api }: { api: Api }) {
       calendar={api.calendar ? {
         url: calUrl, onUrl: setCalUrl, onSave: saveCalendarUrl, saved: calSaved, info: calInfo,
         onRefresh: refreshCalendar, fetching: calInfo === "Fetching the calendar…",
+        expectMs: Number(localStorage.getItem("timelog.calendarMs")) || 8000,
       } : null}
       log={log}
     />
@@ -567,7 +575,7 @@ export function App({ api }: { api: Api }) {
         {errors.length > 0 && <button onClick={() => load()}>Try again</button>}
         {footer({
           look: "neutral", enabled: false,
-          label: noSheet ? "Open a timesheet in SuiteProjects Pro" : status || "Loading…",
+          label: noSheet ? "Open a timesheet in SuiteProjects Pro" : errors.length ? "Could not load the timesheet" : status || "Loading…",
           stopped: access === "prompt" ? "access" : noSheet ? "noSheet" : null,
         })}
       </div>

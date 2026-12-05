@@ -67,6 +67,7 @@ async function asyncLookups(
   const all = Promise.all(projects.map(async (id) => {
     const list = parseProjectTasks(await post(projectTasksBody(ids.uid, id.slice(id.indexOf(":") + 1), ids.userId)));
     if (!list) throw new FallbackNeeded("SPP's answer to project_tasks was not a task list");
+    if (!list.every(([, t]) => /^\d+$/.test(t))) throw new FallbackNeeded("a task id is not a number");
     tasks[id] = list;
     const known = new Set(knownTasks[id] ?? []);
     await Promise.all(list.filter(([, t]) => !known.has(t)).map(async ([, t]) => {
@@ -98,7 +99,10 @@ export async function loadAnswer(mode: Mode, known: Known, deps: {
   if (!projects.length) return { answer: { projectOptions: deps.options, tasks: {}, timeTypes: {} } };
   const ids = pageIds(deps.href, deps.searchUrls);
   let reason = "the page has no uid or user id";
-  if (ids) {
+  // Only digits go into a request body, so nothing but the two lookups can ever be sent.
+  const digits = (id: string) => /^\d+$/.test(id.slice(id.indexOf(":") + 1));
+  if (ids && !projects.every(digits)) reason = "a project id is not a number";
+  else if (ids) {
     try {
       const r = await asyncLookups(ids, projects, knownTasks, deps.onProgress, deps.fetchFn, new URL("find.pl", deps.href).href, deps.idleMs ?? IDLE_MS);
       return { answer: { projectOptions: deps.options, ...r } };

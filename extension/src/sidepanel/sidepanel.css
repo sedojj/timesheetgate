@@ -140,3 +140,6 @@ button.sync.filling::after { border-color: transparent; background: conic-gradie
 .sheet .row .value.error { color: #b00020; white-space: normal; }
 .sheet .row .bar-progress { grid-column: 1 / -1; height: 4px; margin-top: 6px; border-radius: 2px; background: #e5e7eb; overflow: hidden; }
 .sheet .row .bar-progress span { display: block; height: 100%; background: #2563eb; transition: width 0.3s; }
+/* The calendar fetch: an estimated bar, up to 90 % over the last fetch's time; the answer ends it. */
+.sheet .row .cal-progress span { width: 0; animation: estimate linear forwards; }
+@keyframes estimate { to { width: 90%; } }

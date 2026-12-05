@@ -118,3 +118,10 @@ describe("stopping", () => {
     }
   });
 });
+
+test("ids that are not digits never go into a request: SPP's own functions instead", async () => {
+  const fetchFn = vi.fn();
+  const r: any = await loadAnswer("full", {}, { options: [["1:10;action=x", "Odd"]], href: HREF, searchUrls: SEARCH, fetchFn,
+    onProgress: vi.fn(), pageLookup: vi.fn(async () => ({ projectOptions: [], tasks: {}, timeTypes: {} })) } as any);
+  expect([fetchFn.mock.calls.length, r.fallback]).toEqual([0, "a project id is not a number"]);
+});

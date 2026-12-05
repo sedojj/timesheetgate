@@ -31,9 +31,10 @@ export function line2(s: {
 }): Line2 {
   if (s.notice) return { text: s.notice, kind: "result" };
   if (s.stopped) return { text: STOPPED[s.stopped], kind: "next" };
-  if (s.catalog) {
+  // A blocked week keeps its problem in view: it cannot sync anyway.
+  if (s.catalog && s.look !== "blocked") {
     const n = `${s.catalog.done} / ${s.catalog.total}`;
-    return s.look === "ready" || s.look === "blocked"
+    return s.look === "ready"
       ? { text: `Sync waits for the project list update · ${n}`, kind: "activity" }
       : { text: `Updating project list · ${n}`, kind: "activity" };
   }
@@ -44,7 +45,10 @@ export function line2(s: {
     const first = todo[0];
     if (!first) {
       const gone = (s.week?.lines ?? []).filter((l) => s.removing.includes(l.row) && !Object.keys(l.cells).length).map((l) => short(l.task));
-      return { text: `Removes the empty ${gone.length ? gone.join(", ") : "blank"} row${s.removing.length === 1 ? "" : "s"}`, kind: "next" };
+      // Names only when every row has one (blank rows have none)
+      return gone.length === s.removing.length
+        ? { text: `Removes the empty ${gone.join(", ")} row${gone.length === 1 ? "" : "s"}`, kind: "next" }
+        : { text: `Removes ${rows(s.removing.length)}`, kind: "next" };
     }
     const what = `${day(first.date)} · ${short(first.task)}: ${first.local ? `${fmt(first.local.hours)} h → SPP` : "clear in SPP"}`;
     return { text: what + more(todo.length - 1) + (s.removing.length ? ` · removes ${rows(s.removing.length)}` : ""), kind: "next" };

@@ -40,3 +40,7 @@ describe("pageIds", () => {
     expect(pageIds("https://x.example/timesheet.pl?uid=UID", [])).toBeNull();
   });
 });
+
+test("time types: an answer with lines we do not know is no answer (strict)", () => {
+  expect(parseTimeTypes("  o[++i]=['Billable','9'];\n  o[++i] = [\"Other\", \"7\"];")).toBeNull();
+});

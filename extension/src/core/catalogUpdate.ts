@@ -34,8 +34,11 @@ export function knownOf(c: Catalog): Known {
     Object.fromEntries(p.tasks.map((t) => [t.id, t.time_types.map((n) => c.time_type_ids[n]).filter(Boolean)]))]));
 }
 
-const sameList = (a: Catalog | null, b: Catalog) =>
-  !!a && JSON.stringify([a.projects, a.time_type_ids]) === JSON.stringify([b.projects, b.time_type_ids]);
+/** The same projects, tasks and time types, in any order. */
+const sameList = (a: Catalog | null, b: Catalog) => {
+  const key = (c: Catalog) => JSON.stringify([[...c.projects].sort((x, y) => (x.id < y.id ? -1 : 1)), Object.entries(c.time_type_ids).sort()]);
+  return !!a && key(a) === key(b);
+};
 
 export function mergeCatalog(mode: Mode, old: Catalog | null, page: PageAnswer, now: string): { catalog: Catalog; added: number; removed: number; changed: boolean } {
   // SPP answering no tasks for any project (seen with nothing; possible after a logout) must not empty a list that had them.
