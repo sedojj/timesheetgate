@@ -1,6 +1,6 @@
 # Timesheetgate — privacy policy
 
-Last updated: 2026-12-04
+Last updated: 2026-12-07
 
 Timesheetgate is a Chrome extension that keeps your hour entries in a local file and saves
 them into your SuiteProjects Pro (SPP) timesheet when you click **Sync**. It is not made by,
@@ -14,7 +14,8 @@ affiliated with or endorsed by Oracle NetSuite or Google.
   own login. It never submits a timesheet.
 - **Your files.** It reads the folder you choose (for example `~/Timesheetgate`), including
   your hour entries (`entries.csv`), which it never changes. It writes your project list, a copy
-  of what your SPP timesheet holds (`spp/`), the state of the last Sync, your calendar meetings
+  of what your SPP timesheet holds (`spp/`), the state of the last Sync and the conflicts you
+  settled (`resolved.json`), your calendar meetings
   (`calendar/`), and a log of the last Sync steps (`sync-log.txt`).
 - **Your Google Calendar, only if you set it up.** It calls the Apps Script you deploy in your
   own Google account, with your Google login in Chrome. The script returns your meetings of the
