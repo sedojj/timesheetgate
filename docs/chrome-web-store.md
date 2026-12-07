@@ -25,22 +25,27 @@ The store had 0.95 and 0.99 from the old commit-count scheme; 1.0.0 follows them
 - **Name:** Timesheetgate — Make Minutes Multiply
 - **Summary** (max 132 characters): Keep your hours in a local file and sync them into your
   SuiteProjects Pro timesheet with one click. Never submits.
-- **Description:**
+- **Description** (plain text; the store shows no Markdown):
 
-  > Timesheetgate shows your SuiteProjects Pro (SPP) week in Chrome's side panel next to the
-  > open timesheet, from a local file (`entries.csv`) that you, scripts or AI agents can edit.
-  > Click Sync to save your hours into SPP — it only saves, it never submits.
-  >
-  > - Week view grouped by project; one round button that tells you whether it can sync, is in
-  >   sync, or is blocked by a conflict, and a heartbeat that shows the panel is watching your file.
-  > - Optional: your Google Calendar meetings for the week, through an Apps Script you deploy
-  >   in your own account (read-only), for your agent to log the ones you confirm.
-  > - Public holidays from your calendar, marked in the week.
-  > - Everything stays on your computer; no server, no tracking.
-  >
-  > Setup: https://github.com/sedojj/timesheetgate#install
-  >
-  > Not affiliated with or endorsed by Oracle NetSuite or Google.
+  ```
+  Timesheetgate shows your SuiteProjects Pro (SPP) week in Chrome's side panel, next to the open timesheet, and syncs it from a plain local file (entries.csv) that you, a script or any AI agent can keep up to date. Click Sync to save your hours into SPP — it only saves, it never submits.
+
+  How it works
+  • Your hours live in entries.csv in a folder you choose. Edit it with the included timelog command (it checks SPP's rules before it writes), by hand, or let an AI agent do it.
+  • The panel shows the week grouped by project and what Sync will change: plain numbers are in sync, a highlighted value goes to SPP, amber means SPP changed, red means an entry can't be saved.
+  • One round button says what it can do — sync, in sync, or blocked by a conflict — and the line under it says exactly what.
+  • If someone changed the timesheet in SPP, Sync waits until you decide which value is right. Nothing in SPP is overwritten without that.
+  • A heartbeat shows the panel watching your file; a flat line means nothing syncs (for example unsaved edits in SPP).
+  • Your project list updates by itself in the background, without freezing SPP.
+  • Optional: your Google Calendar meetings for the week, through an Apps Script you deploy in your own account (read-only), saved next to your hours so your tools can suggest entries. Public holidays are marked in the week.
+
+  Private by design
+  Everything stays on your computer. No server, no account, no tracking. The extension talks only to your own SPP timesheet and, if you set it up, your own calendar script.
+
+  Setup: https://github.com/sedojj/timesheetgate#install
+
+  Not affiliated with or endorsed by Oracle NetSuite or Google.
+  ```
 
 - **Category:** Productivity → Workflow & Planning
 - **Language:** English
