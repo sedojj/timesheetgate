@@ -6,8 +6,9 @@ file, let any AI agent, script or app maintain it, and sync it into SPP with one
 - **Never submits.** It only saves; "Save & Submit" stays yours. A test enforces this.
 - **Local first.** Your hours live in `entries.csv` in a folder you choose (suggested:
   `~/Timesheetgate`). No server, no external service, no API key.
-- **Nothing to install but the extension.** The side panel reads and writes the folder
-  directly (Chrome's File System Access API). No admin rights; macOS and Windows.
+- **Nothing to install but the extension.** The side panel reads your hours from the folder
+  and keeps its own records there (Chrome's File System Access API); it never changes your
+  hours. No admin rights; macOS and Windows.
 - **Any SPP account.** Works on whichever `*.netsuitesuiteprojectspro.com` timesheet is open
   in Chrome, with your normal login.
 
@@ -20,11 +21,14 @@ flowchart LR
   cli --> file
   subgraph folder["Your data folder · ~/Timesheetgate"]
     file[("entries.csv<br/>your hours")]
+    copy[("spp/<br/>what SPP holds")]
     cal[("calendar/<br/>your meetings")]
   end
+  copy -. "timelog spp:<br/>conflicts to settle" .-> cli
   agents -. "reads as reference" .-> cal
-  file <--> panel["Timesheetgate<br/>side panel"]
-  panel <-- "saves on your click, never Submit;<br/>reads hours typed in SPP" --> spp["SuiteProjects Pro<br/>timesheet"]
+  file -- "reads" --> panel["Timesheetgate<br/>side panel"]
+  panel -- "writes a copy" --> copy
+  panel <-- "saves on your click, never Submit;<br/>reads what SPP holds" --> spp["SuiteProjects Pro<br/>timesheet"]
   panel -. "fetches" .-> gcal["Google Calendar<br/>(optional)"]
   gcal -. "read-only" .-> cal
 ```
@@ -51,9 +55,9 @@ automatically. Release notes: [GitHub releases](https://github.com/sedojj/timesh
    ```
 2. **Load it:** `chrome://extensions` → turn on *Developer mode* → *Load unpacked* →
    choose `extension/dist`.
-3. **Choose the data folder:** open an SPP timesheet, click the toolbar icon, then
-   **Choose folder**. Create a folder named `Timesheetgate` in your home folder — the
-   `timelog` command uses `~/Timesheetgate` by default. Change it under ⚙.
+3. **Choose the data folder:** open an SPP timesheet, click the toolbar icon, then the big ⚙
+   → *Data* → *Folder* → **Choose…**. Create a folder named `Timesheetgate` in your home folder —
+   the `timelog` command uses `~/Timesheetgate` by default. Change it later the same way.
    **Then, once:** click **Keep access** in the panel's yellow bar (or open
    `chrome-extension://<extension id>/sidepanel/sidepanel.html` in a tab), click in that tab and
    choose **Allow on every visit**. Without it Chrome drops the access a few seconds after each
@@ -154,7 +158,7 @@ example your time-off project's company-holiday task).
 | `spp/<Sunday>.json` | What SPP holds now, as the panel last read that week |
 | `resolved.json` | Conflicts you settled with `timelog resolve`, until the panel has used them |
 | `calendar/<Sunday>.json` | Optional: your meetings of that SPP week, as last fetched |
-| `calendar/used.json` | Meetings turned into hours (by the panel or `timelog add --meeting`) |
+| `calendar/used.json` | Meetings turned into hours (by `timelog add --meeting`) |
 | other folders | Whatever your own tools keep next to the data (the extension ignores them) |
 | `AGENTS.md` | The agent guide |
 
